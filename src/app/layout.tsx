@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Freqtrade DCA Dashboard — Design Gallery",
+  title: "DCA Terminal — freqtrade DCA dashboard",
   description:
-    "Four example dashboard designs for monitoring a freqtrade bot running a DCA strategy with safety orders: dark terminal, light minimal, glass crypto and pro dense.",
+    "A dark trading-terminal dashboard for freqtrade bots running DCA (position adjustment) strategies: safety-order ladders, entry fills, take-profit projections and P&L.",
 };
 
 export default function RootLayout({

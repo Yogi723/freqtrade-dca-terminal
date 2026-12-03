@@ -21,21 +21,15 @@ import {
   Layers,
   Zap,
   ChevronRight,
+  Settings,
+  RefreshCw,
+  AlertTriangle,
 } from "lucide-react";
-import {
-  openTrades,
-  closedTrades,
-  getStats,
-  bot,
-  fmtUsd,
-  fmtSignUsd,
-  fmtPct,
-  fmtPrice,
-  type OpenTrade,
-} from "@/lib/dca-data";
+import { fmtUsd, fmtSignUsd, fmtPct, fmtPrice, type OpenTrade } from "@/lib/dca-data";
+import type { DashData } from "@/lib/ft-map";
+import type { DashStatus } from "@/hooks/use-dashboard-data";
 
 const C = {
-  bg: "#0b0e11",
   card: "#181a20",
   border: "#2b3139",
   green: "#0ecb81",
@@ -45,7 +39,17 @@ const C = {
   dim: "#848e9c",
 };
 
+interface Props {
+  data: DashData;
+  status: DashStatus;
+  selectedPair: string;
+  onSelectPair: (pair: string) => void;
+  onOpenSettings: () => void;
+  onRefresh: () => void;
+}
+
 function Spark({ data, color, w = 72, h = 26 }: { data: number[]; color: string; w?: number; h?: number }) {
+  if (data.length < 2) return null;
   const min = Math.min(...data);
   const max = Math.max(...data);
   const rng = max - min || 1;
@@ -144,19 +148,73 @@ const chartTooltip = {
   color: "#eaecef",
 };
 
-export default function DesignATerminal() {
-  const stats = getStats();
-  const [selectedId, setSelectedId] = useState(openTrades[0].id);
-  const trade = openTrades.find((t) => t.id === selectedId) ?? openTrades[0];
+export default function DesignATerminal({ data, status, selectedPair, onSelectPair, onOpenSettings, onRefresh }: Props) {
+  const { bot, stats } = data;
+  const trade = data.openTrades.find((t) => t.pair === selectedPair) ?? data.openTrades[0];
   const g = C.green;
   const r = C.red;
 
+  const modeChip =
+    status.state === "live" ? (
+      <span className="flex items-center gap-1.5 rounded border border-[#0ecb81]/40 bg-[#0ecb81]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0ecb81]">
+        <span className="relative flex h-2 w-2">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0ecb81] opacity-60" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-[#0ecb81]" />
+        </span>
+        {bot.mode}
+      </span>
+    ) : status.state === "error" ? (
+      <span className="flex items-center gap-1.5 rounded border border-[#f6465d]/40 bg-[#f6465d]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#f6465d]">
+        <AlertTriangle className="h-3 w-3" /> OFFLINE
+      </span>
+    ) : (
+      <span className="flex items-center gap-1.5 rounded border border-[#fcd535]/40 bg-[#fcd535]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#fcd535]">
+        DEMO DATA
+      </span>
+    );
+
   const kpis = [
-    { icon: Wallet, label: "TOTAL BALANCE", value: `$${fmtUsd(stats.balance)}`, sub: `start $10,000.00`, color: C.text },
-    { icon: TrendingUp, label: "OPEN P&L", value: fmtSignUsd(stats.unrealizedUsd), sub: fmtPct((stats.unrealizedUsd / (stats.balance - stats.unrealizedUsd)) * 100), color: stats.unrealizedUsd >= 0 ? g : r },
-    { icon: Zap, label: "TODAY'S P&L", value: fmtSignUsd(stats.todayPnlUsd), sub: `${stats.closedCount} closed · ${stats.openCount} open`, color: stats.todayPnlUsd >= 0 ? g : r },
-    { icon: Percent, label: "WIN RATE", value: `${stats.winRate}%`, sub: `${stats.maxDrawdownPct}% max DD`, color: C.text },
-    { icon: Layers, label: "SO BUDGET USED", value: `${stats.soBudgetPct}%`, sub: `$${fmtUsd(stats.soBudgetUsed, 0)} / $${fmtUsd(stats.soBudgetMax, 0)}`, color: C.yellow, bar: stats.soBudgetPct },
+    {
+      icon: Wallet,
+      label: "TOTAL BALANCE",
+      value: stats.balance === null ? "—" : `$${fmtUsd(stats.balance)}`,
+      sub: data.mode === "live" ? `stake ${bot.stakeCurrency}` : "start $10,000.00",
+      color: C.text,
+    },
+    {
+      icon: TrendingUp,
+      label: "OPEN P&L",
+      value: fmtSignUsd(stats.unrealizedUsd),
+      sub: `${stats.openCount} positions`,
+      color: stats.unrealizedUsd >= 0 ? g : r,
+    },
+    {
+      icon: Zap,
+      label: "TODAY'S P&L",
+      value: stats.todayPnlUsd === null ? "—" : fmtSignUsd(stats.todayPnlUsd),
+      sub: `${stats.closedCount} closed · ${stats.openCount} open`,
+      color: (stats.todayPnlUsd ?? 0) >= 0 ? g : r,
+    },
+    {
+      icon: Percent,
+      label: "WIN RATE",
+      value: stats.winRate === null ? "—" : `${stats.winRate}%`,
+      sub:
+        stats.maxDrawdownPct !== null
+          ? `${stats.maxDrawdownPct}% max DD`
+          : bot.version
+            ? `freqtrade ${bot.version}`
+            : "live bot",
+      color: C.text,
+    },
+    {
+      icon: Layers,
+      label: "SO BUDGET USED",
+      value: `${stats.soBudgetPct}%`,
+      sub: `$${fmtUsd(stats.soBudgetUsed, 0)} / $${fmtUsd(stats.soBudgetMax, 0)}`,
+      color: C.yellow,
+      bar: stats.soBudgetPct,
+    },
   ];
 
   return (
@@ -168,31 +226,61 @@ export default function DesignATerminal() {
           <span className="text-sm font-bold tracking-wider">DCA TERMINAL</span>
           <span className="rounded border border-[#2b3139] bg-[#181a20] px-2 py-0.5 font-mono text-[11px] text-[#848e9c]">{bot.name}</span>
         </div>
-        <div className="flex items-center gap-4 font-mono text-[11px] text-[#848e9c]">
-          <span className="flex items-center gap-1.5">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0ecb81] opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#0ecb81]" />
-            </span>
-            LIVE
-          </span>
-          <span className="hidden md:inline">{bot.exchange}</span>
-          <span className="hidden md:inline">UP {bot.uptime}</span>
-          <span className="hidden text-[#eaecef] sm:inline">$ {fmtUsd(stats.balance)}</span>
+        <div className="flex items-center gap-3">
+          {modeChip}
+          {status.state !== "demo" && (
+            <span className="hidden font-mono text-[11px] text-[#848e9c] md:inline">{status.latency} MS</span>
+          )}
+          {status.lastUpdated && (
+            <span className="hidden font-mono text-[11px] text-[#848e9c] lg:inline">UPD {status.lastUpdated}</span>
+          )}
+          <button
+            onClick={onRefresh}
+            className="rounded border border-[#2b3139] bg-[#181a20] p-1.5 text-[#848e9c] transition-colors hover:text-[#eaecef]"
+            title="Refresh now"
+            aria-label="Refresh now"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={onOpenSettings}
+            className="rounded border border-[#2b3139] bg-[#181a20] p-1.5 text-[#848e9c] transition-colors hover:text-[#eaecef]"
+            title="Connect to freqtrade"
+            aria-label="Open settings"
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
         </div>
       </header>
+
+      {/* connection banner */}
+      {status.error && status.state === "error" && (
+        <div className="flex items-center gap-2 border-b border-[#f6465d]/30 bg-[#f6465d]/10 px-4 py-1.5 text-[11px] text-[#f6465d]">
+          <AlertTriangle className="h-3 w-3 shrink-0" />
+          {status.error} — {data.mode === "live" ? "showing last known live data" : "showing demo data"}
+        </div>
+      )}
+      {status.error && status.state === "live" && (
+        <div className="flex items-center gap-2 border-b border-[#2b3139] bg-[#181a20] px-4 py-1.5 text-[11px] text-[#848e9c]">
+          <AlertTriangle className="h-3 w-3 shrink-0" />
+          {status.error} — partial data refresh
+        </div>
+      )}
 
       <div className="flex">
         {/* watchlist sidebar */}
         <aside className="hidden w-56 shrink-0 border-r border-[#2b3139] lg:block">
           <div className="px-4 py-2 text-[10px] font-semibold tracking-widest text-[#848e9c]">OPEN PAIRS</div>
-          {openTrades.map((t) => {
-            const active = t.id === selectedId;
+          {data.openTrades.length === 0 && (
+            <div className="px-4 py-3 text-[11px] text-[#848e9c]">No open positions</div>
+          )}
+          {data.openTrades.map((t) => {
+            const active = t.pair === trade?.pair;
             const col = t.profitPct >= 0 ? g : r;
             return (
               <button
-                key={t.id}
-                onClick={() => setSelectedId(t.id)}
+                key={t.pair}
+                onClick={() => onSelectPair(t.pair)}
                 className={`flex w-full items-center justify-between border-l-2 px-4 py-2.5 text-left transition-colors ${
                   active ? "border-[#fcd535] bg-[#181a20]" : "border-transparent hover:bg-[#181a20]/60"
                 }`}
@@ -210,9 +298,10 @@ export default function DesignATerminal() {
           })}
           <div className="mt-2 border-t border-[#2b3139] px-4 py-2 text-[10px] font-semibold tracking-widest text-[#848e9c]">DCA ENGINE</div>
           <div className="space-y-1.5 px-4 py-2 font-mono text-[10px] text-[#848e9c]">
-            <div className="flex justify-between"><span>MAX ENTRIES</span><span className="text-[#eaecef]">5</span></div>
-            <div className="flex justify-between"><span>TP FROM AVG</span><span className="text-[#eaecef]">+3.0%</span></div>
-            <div className="flex justify-between"><span>SO STEP</span><span className="text-[#eaecef]">-2.5%</span></div>
+            <div className="flex justify-between"><span>MAX ENTRIES</span><span className="text-[#eaecef]">{bot.maxEntries}</span></div>
+            <div className="flex justify-between"><span>TP FROM AVG</span><span className="text-[#eaecef]">+{bot.tpPct}%</span></div>
+            <div className="flex justify-between"><span>SO STEPS</span><span className="text-right text-[#eaecef]">{bot.soStepLabel}</span></div>
+            <div className="flex justify-between"><span>EXCHANGE</span><span className="text-[#eaecef]">{bot.exchange}</span></div>
           </div>
         </aside>
 
@@ -237,62 +326,70 @@ export default function DesignATerminal() {
           </div>
 
           {/* chart + ladder */}
-          <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-3">
-            <div className="rounded border border-[#2b3139] bg-[#181a20] p-4 xl:col-span-2">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-baseline gap-3">
-                  <span className="text-base font-bold">{trade.pair}</span>
-                  <span className="font-mono text-xl font-bold" style={{ color: trade.profitPct >= 0 ? g : r }}>{fmtPrice(trade.currentPrice)}</span>
-                  <span className="rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold" style={{ background: trade.profitPct >= 0 ? "rgba(14,203,129,.12)" : "rgba(246,70,93,.12)", color: trade.profitPct >= 0 ? g : r }}>
-                    {fmtPct(trade.profitPct)}
+          {trade ? (
+            <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-3">
+              <div className="rounded border border-[#2b3139] bg-[#181a20] p-4 xl:col-span-2">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-base font-bold">{trade.pair}</span>
+                    <span className="font-mono text-xl font-bold" style={{ color: trade.profitPct >= 0 ? g : r }}>{fmtPrice(trade.currentPrice)}</span>
+                    <span className="rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold" style={{ background: trade.profitPct >= 0 ? "rgba(14,203,129,.12)" : "rgba(246,70,93,.12)", color: trade.profitPct >= 0 ? g : r }}>
+                      {fmtPct(trade.profitPct)}
+                    </span>
+                  </div>
+                  <div className="font-mono text-[10px] text-[#848e9c]">ENTRY LADDER · {trade.priceHistory.length > 2 ? "RECENT CANDLES" : "SNAPSHOT"}</div>
+                </div>
+                <div style={{ height: 260 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={trade.priceHistory} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="aArea" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#fcd535" stopOpacity={0.25} />
+                          <stop offset="100%" stopColor="#fcd535" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid stroke="#2b3139" strokeDasharray="2 4" vertical={false} />
+                      <XAxis dataKey="t" tick={{ fill: "#848e9c", fontSize: 10 }} tickLine={false} axisLine={false} interval={11} />
+                      <YAxis domain={["auto", "auto"]} tick={{ fill: "#848e9c", fontSize: 10 }} tickLine={false} axisLine={false} width={64} tickFormatter={(v: number) => fmtPrice(v)} orientation="right" />
+                      <Tooltip contentStyle={chartTooltip} labelStyle={{ color: "#848e9c" }} formatter={(v) => [fmtPrice(v as number), "price"]} />
+                      <Area dataKey="p" stroke="#fcd535" strokeWidth={1.5} fill="url(#aArea)" />
+                      <ReferenceLine y={trade.avgEntry} stroke="#fcd535" strokeDasharray="6 4" label={{ value: `AVG ${fmtPrice(trade.avgEntry)}`, fill: "#fcd535", fontSize: 10, position: "insideTopLeft" }} />
+                      <ReferenceLine y={trade.takeProfit} stroke="#0ecb81" strokeDasharray="6 4" label={{ value: `TP ${fmtPrice(trade.takeProfit)}`, fill: "#0ecb81", fontSize: 10, position: "insideTopRight" }} />
+                      {trade.safetyOrders.filter((s) => !s.filled).map((s) => (
+                        <ReferenceLine key={s.index} y={s.triggerPrice} stroke="#848e9c" strokeDasharray="2 4" label={{ value: `SO${s.index} ${fmtPrice(s.triggerPrice)}`, fill: "#848e9c", fontSize: 10, position: "insideBottomLeft" }} />
+                      ))}
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="rounded border border-[#2b3139] bg-[#181a20] p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold tracking-widest text-[#848e9c]">PRICE LADDER — {trade.pair}</span>
+                  <span className="font-mono text-[10px]" style={{ color: trade.filledEntries === trade.maxEntries ? r : C.yellow }}>
+                    {trade.filledEntries}/{trade.maxEntries} FILLED
                   </span>
                 </div>
-                <div className="font-mono text-[10px] text-[#848e9c]">ENTRY LADDER · 60H</div>
-              </div>
-              <div style={{ height: 260 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={trade.priceHistory} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="aArea" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#fcd535" stopOpacity={0.25} />
-                        <stop offset="100%" stopColor="#fcd535" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid stroke="#2b3139" strokeDasharray="2 4" vertical={false} />
-                    <XAxis dataKey="t" tick={{ fill: "#848e9c", fontSize: 10 }} tickLine={false} axisLine={false} interval={11} />
-                    <YAxis domain={["auto", "auto"]} tick={{ fill: "#848e9c", fontSize: 10 }} tickLine={false} axisLine={false} width={64} tickFormatter={(v: number) => fmtPrice(v)} orientation="right" />
-                    <Tooltip contentStyle={chartTooltip} labelStyle={{ color: "#848e9c" }} formatter={(v) => [fmtPrice(v as number), "price"]} />
-                    <Area dataKey="p" stroke="#fcd535" strokeWidth={1.5} fill="url(#aArea)" />
-                    <ReferenceLine y={trade.avgEntry} stroke="#fcd535" strokeDasharray="6 4" label={{ value: `AVG ${fmtPrice(trade.avgEntry)}`, fill: "#fcd535", fontSize: 10, position: "insideTopLeft" }} />
-                    <ReferenceLine y={trade.takeProfit} stroke="#0ecb81" strokeDasharray="6 4" label={{ value: `TP ${fmtPrice(trade.takeProfit)}`, fill: "#0ecb81", fontSize: 10, position: "insideTopRight" }} />
-                    {trade.safetyOrders.filter((s) => !s.filled).map((s) => (
-                      <ReferenceLine key={s.index} y={s.triggerPrice} stroke="#848e9c" strokeDasharray="2 4" label={{ value: `SO${s.index} ${fmtPrice(s.triggerPrice)}`, fill: "#848e9c", fontSize: 10, position: "insideBottomLeft" }} />
-                    ))}
-                  </AreaChart>
-                </ResponsiveContainer>
+                <Ladder trade={trade} />
+                <div className="mt-3 rounded border border-[#2b3139] p-3">
+                  <div className="flex justify-between font-mono text-[11px]">
+                    <span className="text-[#848e9c]">STAKE USED</span>
+                    <span>${fmtUsd(trade.stakeUsed, 0)} <span className="text-[#848e9c]">/ ${fmtUsd(trade.stakeMax, 0)}</span></span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full rounded bg-[#2b3139]">
+                    <div className="h-1.5 rounded" style={{ width: `${trade.budgetUsedPct}%`, background: trade.budgetUsedPct >= 99 ? r : C.yellow }} />
+                  </div>
+                  <div className="mt-1.5 text-right font-mono text-[10px] text-[#848e9c]">{trade.budgetUsedPct}% of DCA budget</div>
+                </div>
               </div>
             </div>
-
-            <div className="rounded border border-[#2b3139] bg-[#181a20] p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-[11px] font-semibold tracking-widest text-[#848e9c]">PRICE LADDER — {trade.pair}</span>
-                <span className="font-mono text-[10px]" style={{ color: trade.filledEntries === trade.maxEntries ? r : C.yellow }}>
-                  {trade.filledEntries}/{trade.maxEntries} FILLED
-                </span>
-              </div>
-              <Ladder trade={trade} />
-              <div className="mt-3 rounded border border-[#2b3139] p-3">
-                <div className="flex justify-between font-mono text-[11px]">
-                  <span className="text-[#848e9c]">STAKE USED</span>
-                  <span>${fmtUsd(trade.stakeUsed, 0)} <span className="text-[#848e9c]">/ ${fmtUsd(trade.stakeMax, 0)}</span></span>
-                </div>
-                <div className="mt-2 h-1.5 w-full rounded bg-[#2b3139]">
-                  <div className="h-1.5 rounded" style={{ width: `${trade.budgetUsedPct}%`, background: trade.budgetUsedPct === 100 ? r : C.yellow }} />
-                </div>
-                <div className="mt-1.5 text-right font-mono text-[10px] text-[#848e9c]">{trade.budgetUsedPct}% of DCA budget</div>
-              </div>
+          ) : (
+            <div className="mt-4 flex h-48 flex-col items-center justify-center rounded border border-[#2b3139] bg-[#181a20] text-center">
+              <Activity className="mb-2 h-6 w-6 text-[#848e9c]" />
+              <div className="text-sm font-semibold text-[#eaecef]">No open positions</div>
+              <div className="mt-1 text-xs text-[#848e9c]">New DCA entries will appear here automatically</div>
             </div>
-          </div>
+          )}
 
           {/* open trades table */}
           <div className="mt-4 rounded border border-[#2b3139] bg-[#181a20]">
@@ -309,38 +406,44 @@ export default function DesignATerminal() {
                   </tr>
                 </thead>
                 <tbody>
-                  {openTrades.map((t) => {
-                    const active = t.id === selectedId;
-                    const col = t.profitPct >= 0 ? g : r;
-                    const nextSo = t.safetyOrders.find((s) => !s.filled);
-                    return (
-                      <tr
-                        key={t.id}
-                        onClick={() => setSelectedId(t.id)}
-                        className={`cursor-pointer border-t border-[#2b3139] transition-colors ${active ? "bg-[#fcd535]/[0.06]" : "hover:bg-[#181a20]/80"}`}
-                      >
-                        <td className="px-4 py-2.5 font-sans font-semibold">{t.pair}</td>
-                        <td className="px-4 py-2.5"><EntriesDots filled={t.filledEntries} max={t.maxEntries} color={C.yellow} /> <span className="ml-2 text-[#848e9c]">{t.filledEntries}/{t.maxEntries}</span></td>
-                        <td className="px-4 py-2.5">{fmtPrice(t.avgEntry)}</td>
-                        <td className="px-4 py-2.5">{fmtPrice(t.currentPrice)}</td>
-                        <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtPct(t.profitPct)}</td>
-                        <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtSignUsd(t.profitUsd)}</td>
-                        <td className="px-4 py-2.5 text-[#848e9c]">${fmtUsd(t.stakeUsed, 0)}/${fmtUsd(t.stakeMax, 0)}</td>
-                        <td className="px-4 py-2.5">
-                          <span style={{ color: t.filledEntries === t.maxEntries ? r : C.text }}>
-                            {t.filledEntries - 1}/{t.maxEntries - 1}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          {nextSo ? (
-                            <span className="text-[#848e9c]">SO{nextSo.index} {fmtPct(nextSo.distancePct ?? 0)}</span>
-                          ) : (
-                            <span style={{ color: r }}>MAXED</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {data.openTrades.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="px-4 py-6 text-center text-[#848e9c]">No open positions</td>
+                    </tr>
+                  ) : (
+                    data.openTrades.map((t) => {
+                      const active = t.pair === trade?.pair;
+                      const col = t.profitPct >= 0 ? g : r;
+                      const nextSo = t.safetyOrders.find((s) => !s.filled);
+                      return (
+                        <tr
+                          key={t.pair}
+                          onClick={() => onSelectPair(t.pair)}
+                          className={`cursor-pointer border-t border-[#2b3139] transition-colors ${active ? "bg-[#fcd535]/[0.06]" : "hover:bg-[#181a20]/80"}`}
+                        >
+                          <td className="px-4 py-2.5 font-sans font-semibold">{t.pair}</td>
+                          <td className="px-4 py-2.5"><EntriesDots filled={t.filledEntries} max={t.maxEntries} color={C.yellow} /> <span className="ml-2 text-[#848e9c]">{t.filledEntries}/{t.maxEntries}</span></td>
+                          <td className="px-4 py-2.5">{fmtPrice(t.avgEntry)}</td>
+                          <td className="px-4 py-2.5">{fmtPrice(t.currentPrice)}</td>
+                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtPct(t.profitPct)}</td>
+                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtSignUsd(t.profitUsd)}</td>
+                          <td className="px-4 py-2.5 text-[#848e9c]">${fmtUsd(t.stakeUsed, 0)}/${fmtUsd(t.stakeMax, 0)}</td>
+                          <td className="px-4 py-2.5">
+                            <span style={{ color: t.filledEntries === t.maxEntries ? r : C.text }}>
+                              {t.filledEntries - 1}/{t.maxEntries - 1}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            {nextSo ? (
+                              <span className="text-[#848e9c]">SO{nextSo.index} {fmtPct(nextSo.distancePct ?? 0)}</span>
+                            ) : (
+                              <span style={{ color: r }}>MAXED</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -361,32 +464,43 @@ export default function DesignATerminal() {
                   </tr>
                 </thead>
                 <tbody>
-                  {closedTrades.map((t) => {
-                    const col = t.profitUsd >= 0 ? g : r;
-                    return (
-                      <tr key={t.id} className="border-t border-[#2b3139] hover:bg-[#181a20]/80">
-                        <td className="px-4 py-2.5 font-sans font-semibold">{t.pair}</td>
-                        <td className="px-4 py-2.5 text-[#848e9c]">{t.closedAt}</td>
-                        <td className="px-4 py-2.5">
-                          <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: t.reason === "Stop-loss" ? "rgba(246,70,93,.12)" : "rgba(14,203,129,.12)", color: t.reason === "Stop-loss" ? r : g }}>
-                            {t.reason}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5 text-[#848e9c]">{t.entries}</td>
-                        <td className="px-4 py-2.5 text-[#848e9c]">{t.duration}</td>
-                        <td className="px-4 py-2.5" style={{ color: col }}>{fmtPct(t.profitPct)}</td>
-                        <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtSignUsd(t.profitUsd)}</td>
-                      </tr>
-                    );
-                  })}
+                  {data.closedTrades.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-6 text-center text-[#848e9c]">No closed trades yet</td>
+                    </tr>
+                  ) : (
+                    data.closedTrades.map((t) => {
+                      const col = t.profitUsd >= 0 ? g : r;
+                      return (
+                        <tr key={`${t.id}-${t.pair}`} className="border-t border-[#2b3139] hover:bg-[#181a20]/80">
+                          <td className="px-4 py-2.5 font-sans font-semibold">{t.pair}</td>
+                          <td className="px-4 py-2.5 text-[#848e9c]">{t.closedAt}</td>
+                          <td className="px-4 py-2.5">
+                            <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: t.reason === "Stop-loss" ? "rgba(246,70,93,.12)" : "rgba(14,203,129,.12)", color: t.reason === "Stop-loss" ? r : g }}>
+                              {t.reason}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-[#848e9c]">{t.entries > 0 ? t.entries : "—"}</td>
+                          <td className="px-4 py-2.5 text-[#848e9c]">{t.duration}</td>
+                          <td className="px-4 py-2.5" style={{ color: col }}>{fmtPct(t.profitPct)}</td>
+                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtSignUsd(t.profitUsd)}</td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
 
           <div className="mt-4 flex items-center justify-between rounded border border-[#2b3139] bg-[#181a20] px-4 py-2 font-mono text-[10px] text-[#848e9c]">
-            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-[#0ecb81]" /> WS CONNECTED · LATENCY 23 MS</span>
-            <span className="flex items-center gap-1">freqtrade {bot.freqtradeVersion} · click a pair or row to inspect its ladder <ChevronRight className="h-3 w-3" /></span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.state === "error" ? r : g }} />
+              {status.state === "demo" ? "DEMO MODE" : status.state === "error" ? "CONNECTION ERROR" : "WS CONNECTED · LATENCY " + status.latency + " MS"}
+            </span>
+            <span className="flex items-center gap-1">
+              {data.mode === "live" ? `freqtrade ${bot.version ?? ""} · ` : ""}click a pair or row to inspect its ladder <ChevronRight className="h-3 w-3" />
+            </span>
           </div>
         </main>
       </div>
