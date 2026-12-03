@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
-import { DEFAULT_CONN, type FtConn } from "@/lib/ft-map";
+import { type FtConn } from "@/lib/ft-map";
 
 interface Props {
   open: boolean;
@@ -23,23 +23,12 @@ interface Props {
   onUseDemo: () => void;
 }
 
-function parseCsv(v: string, fallback: number[]): number[] {
-  const nums = v
-    .split(",")
-    .map((s) => parseFloat(s.trim()))
-    .filter((n) => Number.isFinite(n));
-  return nums.length > 0 ? nums : fallback;
-}
-
 export function SettingsDialog({ open, onOpenChange, conn, onSave, onUseDemo }: Props) {
   const [url, setUrl] = useState(conn.baseUrl);
   const [username, setUsername] = useState(conn.username);
   const [password, setPassword] = useState(conn.password);
   const [refreshSec, setRefreshSec] = useState(String(conn.refreshSec));
   const [maxEntries, setMaxEntries] = useState(String(conn.maxEntries));
-  const [deviations, setDeviations] = useState(conn.deviations.join(", "));
-  const [multipliers, setMultipliers] = useState(conn.multipliers.join(", "));
-  const [tpPct, setTpPct] = useState(String(conn.tpPct));
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -49,9 +38,6 @@ export function SettingsDialog({ open, onOpenChange, conn, onSave, onUseDemo }: 
     password: password,
     refreshSec: Math.max(5, parseInt(refreshSec, 10) || 10),
     maxEntries: Math.max(2, parseInt(maxEntries, 10) || 5),
-    deviations: parseCsv(deviations, DEFAULT_CONN.deviations),
-    multipliers: parseCsv(multipliers, DEFAULT_CONN.multipliers),
-    tpPct: parseFloat(tpPct) || 3,
   });
 
   const handleTest = async () => {
@@ -161,49 +147,10 @@ export function SettingsDialog({ open, onOpenChange, conn, onSave, onUseDemo }: 
               />
             </div>
           </div>
-
-          <div className="rounded-md border border-[#2b3139] bg-[#0b0e11]/60 p-3">
-            <div className="mb-2 text-[11px] font-semibold tracking-widest text-[#fcd535]">
-              SAFETY-ORDER LADDER CONFIG (for pending SO projections)
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="ft-dev" className="text-[#eaecef]">Step deviations %</Label>
-                <Input
-                  id="ft-dev"
-                  placeholder="-2.5, -5, -8, -11.5"
-                  value={deviations}
-                  onChange={(e) => setDeviations(e.target.value)}
-                  className="border-[#2b3139] bg-[#0b0e11] font-mono text-xs text-[#eaecef]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ft-mult" className="text-[#eaecef]">Stake multipliers</Label>
-                <Input
-                  id="ft-mult"
-                  placeholder="1.5, 2, 3, 4"
-                  value={multipliers}
-                  onChange={(e) => setMultipliers(e.target.value)}
-                  className="border-[#2b3139] bg-[#0b0e11] font-mono text-xs text-[#eaecef]"
-                />
-              </div>
-            </div>
-            <div className="mt-3 space-y-1.5">
-              <Label htmlFor="ft-tp" className="text-[#eaecef]">Take profit % (from avg entry)</Label>
-              <Input
-                id="ft-tp"
-                type="number"
-                step="0.1"
-                value={tpPct}
-                onChange={(e) => setTpPct(e.target.value)}
-                className="border-[#2b3139] bg-[#0b0e11] font-mono text-sm text-[#eaecef]"
-              />
-              <p className="text-[11px] text-[#848e9c]">
-                Filled SOs always come from your real orders. Pending SO triggers are projected with
-                these values — match them to your strategy&apos;s <code className="text-[#fcd535]">adjust_trade_position</code> logic.
-              </p>
-            </div>
-          </div>
+          <p className="-mt-1.5 text-[11px] text-[#848e9c]">
+            Max entries is display only (width of the entry dots). Your strategy&apos;s ladder,
+            stakes and take profit are managed by freqtrade and are never set here.
+          </p>
 
           {testResult && (
             <div

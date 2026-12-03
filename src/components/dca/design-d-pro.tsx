@@ -187,7 +187,7 @@ export default function DesignDPro() {
                             <span className="text-[#ef4444]">MAXED</span>
                           )}
                         </td>
-                        <td className="px-3 py-1.5 text-right text-[#a3a3a3]">{t.budgetUsedPct}%</td>
+                        <td className="px-3 py-1.5 text-right text-[#a3a3a3]">{t.budgetUsedPct !== null ? `${t.budgetUsedPct}%` : "—"}</td>
                       </tr>
                     );
                   })}
@@ -285,7 +285,7 @@ export default function DesignDPro() {
                 </div>
                 <div className="bg-[#0d0d0d] py-1.5">
                   <div className="text-[#737373]">TP</div>
-                  <div className="font-bold text-[#22c55e]">{fmtPrice(trade.takeProfit)}</div>
+                  <div className="font-bold text-[#22c55e]">{trade.takeProfit !== null ? fmtPrice(trade.takeProfit) : "—"}</div>
                 </div>
               </div>
               <div style={{ height: 130 }}>
@@ -296,7 +296,7 @@ export default function DesignDPro() {
                     <Tooltip contentStyle={{ background: "#0d0d0d", border: `1px solid ${BORDER}`, fontSize: 10 }} formatter={(v) => [fmtPrice(v as number), "PRICE"]} />
                     <Area dataKey="p" stroke="#f59e0b" strokeWidth={1} fill="#f59e0b" fillOpacity={0.05} type="monotone" />
                     <ReferenceLine y={trade.avgEntry} stroke="#f59e0b" strokeDasharray="4 3" />
-                    <ReferenceLine y={trade.takeProfit} stroke="#22c55e" strokeDasharray="4 3" />
+                    {trade.takeProfit !== null && <ReferenceLine y={trade.takeProfit} stroke="#22c55e" strokeDasharray="4 3" />}
                     {trade.safetyOrders.filter((s) => !s.filled).map((s) => (
                       <ReferenceLine key={s.index} y={s.triggerPrice} stroke="#404040" strokeDasharray="2 3" />
                     ))}

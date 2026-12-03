@@ -192,7 +192,7 @@ export default function DesignCGlass() {
                 </div>
                 <div className="flex gap-4 text-xs text-slate-400">
                   <span>Avg entry <b className="text-slate-200">{fmtPrice(trade.avgEntry)}</b></span>
-                  <span>TP <b className="text-emerald-300">{fmtPrice(trade.takeProfit)}</b></span>
+                  <span>TP <b className="text-emerald-300">{trade.takeProfit !== null ? fmtPrice(trade.takeProfit) : "—"}</b></span>
                   <span>Stake <b className="text-slate-200">${fmtUsd(trade.stakeUsed, 0)}</b></span>
                 </div>
               </div>
@@ -214,7 +214,9 @@ export default function DesignCGlass() {
                     />
                     <Area dataKey="p" stroke="#34d399" strokeWidth={2} fill="url(#cArea)" />
                     <ReferenceLine y={trade.avgEntry} stroke="#fbbf24" strokeDasharray="6 4" label={{ value: `AVG ${fmtPrice(trade.avgEntry)}`, fill: "#fbbf24", fontSize: 10, position: "insideTopLeft" }} />
-                    <ReferenceLine y={trade.takeProfit} stroke="#34d399" strokeDasharray="6 4" label={{ value: `TP ${fmtPrice(trade.takeProfit)}`, fill: "#34d399", fontSize: 10, position: "insideTopRight" }} />
+                    {trade.takeProfit !== null && (
+                      <ReferenceLine y={trade.takeProfit} stroke="#34d399" strokeDasharray="6 4" label={{ value: `TP ${fmtPrice(trade.takeProfit)}`, fill: "#34d399", fontSize: 10, position: "insideTopRight" }} />
+                    )}
                     {trade.safetyOrders.filter((s) => !s.filled).map((s) => (
                       <ReferenceLine key={s.index} y={s.triggerPrice} stroke="#94a3b8" strokeDasharray="2 4" label={{ value: `SO${s.index}`, fill: "#94a3b8", fontSize: 10, position: "insideBottomLeft" }} />
                     ))}
@@ -276,7 +278,7 @@ export default function DesignCGlass() {
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-center">
                   <div className="text-[10px] text-slate-400">BUDGET USED</div>
-                  <div className="text-lg font-bold text-amber-300">{trade.budgetUsedPct}%</div>
+                  <div className="text-lg font-bold text-amber-300">{trade.budgetUsedPct !== null ? `${trade.budgetUsedPct}%` : "—"}</div>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-center">
                   <div className="text-[10px] text-slate-400">UNREALIZED</div>

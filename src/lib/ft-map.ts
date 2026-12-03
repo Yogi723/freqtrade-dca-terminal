@@ -2,11 +2,13 @@
  * Maps data between the freqtrade REST API and the dashboard model.
  *
  * Freqtrade has no built-in "safety order" concept — DCA strategies
- * implement them via `adjust_trade_position`. Therefore:
- *  - FILLED entries/SOs are taken from the trade's real `orders` array,
- *  - PENDING safety-order trigger prices are PROJECTED from the user's
- *    ladder config (step deviations + stake multipliers), the same way most
- *    DCA strategies compute them: trigger = first_entry * (1 + deviation%).
+ * implement them via `adjust_trade_position`, and the ladder parameters
+ * (step deviations, stake multipliers, take profit) live entirely inside
+ * the bot. This dashboard therefore only displays what the bot actually
+ * reports:
+ *  - FILLED entries/SOs come from the trade's real `orders` array,
+ *  - TAKE PROFIT is read from the bot's `minimal_roi` config (show_config),
+ *  - pending SO triggers are NOT projected — the bot manages the ladder.
  */
 import {
   bot as demoBot,
@@ -43,7 +45,7 @@ export interface DashBot {
   uptime: string | null;
   version: string | null;
   maxEntries: number;
-  tpPct: number;
+  tpPct: number | null;
   soStepLabel: string;
 }
 
@@ -82,10 +84,8 @@ export interface FtConn {
   username: string;
   password: string;
   refreshSec: number;
+  /** display preference only — how wide to draw the entry dots */
   maxEntries: number;
-  deviations: number[];
-  multipliers: number[];
-  tpPct: number;
 }
 
 export const DEFAULT_CONN: FtConn = {
@@ -94,9 +94,6 @@ export const DEFAULT_CONN: FtConn = {
   password: "",
   refreshSec: 10,
   maxEntries: 5,
-  deviations: [-2.5, -5, -8, -11.5],
-  multipliers: [1.5, 2, 3, 4],
-  tpPct: 3,
 };
 
 const LS_KEY = "ft_conn_v1";
@@ -107,22 +104,12 @@ export function loadConn(): FtConn {
     const raw = window.localStorage.getItem(LS_KEY);
     if (!raw) return DEFAULT_CONN;
     const p = rec(JSON.parse(raw));
-    const csv = (v: unknown, fallback: number[]): number[] => {
-      if (Array.isArray(v)) {
-        const nums = v.map((x) => num(x, NaN)).filter((x) => !Number.isNaN(x));
-        if (nums.length > 0) return nums;
-      }
-      return fallback;
-    };
     return {
       baseUrl: str(p.baseUrl),
       username: str(p.username),
       password: str(p.password),
       refreshSec: num(p.refreshSec, 10),
       maxEntries: Math.max(2, Math.round(num(p.maxEntries, 5))),
-      deviations: csv(p.deviations, DEFAULT_CONN.deviations),
-      multipliers: csv(p.multipliers, DEFAULT_CONN.multipliers),
-      tpPct: num(p.tpPct, 3),
     };
   } catch {
     return DEFAULT_CONN;
@@ -150,7 +137,7 @@ export function demoData(): DashData {
       version: demoBot.freqtradeVersion,
       maxEntries: demoBot.maxEntries,
       tpPct: demoBot.tpFromAvgEntry,
-      soStepLabel: "projected",
+      soStepLabel: demoOpen[0].safetyOrders.map((s) => `${s.deviationPct}`).join(" / ") + "%",
     },
     stats: {
       balance: s.balance,
@@ -249,11 +236,12 @@ export function mapLive(
   const dryRun = cfg.dryRun === true;
   const tf = str(cfg.timeframe, "5m");
 
-  // minimal_roi from config → take-profit projection (first tier)
+  // minimal_roi from the bot's live config → take-profit (first tier).
+  // freqtrade owns this setting; if it's not published we simply show no TP.
   const roi = rec(cfg.minimal_roi);
   const roiKeys = Object.keys(roi).sort((a, b) => num(a) - num(b));
-  const roi0 = roiKeys.length > 0 ? num(roi[roiKeys[0]], conn.tpPct / 100) : conn.tpPct / 100;
-  const tpPct = roi0 * 100;
+  const roi0 = roiKeys.length > 0 ? num(roi[roiKeys[0]], NaN) : NaN;
+  const tpPct = Number.isFinite(roi0) ? roi0 * 100 : null;
 
   /* ----- open trades ----- */
   const openTrades: OpenTrade[] = arr(payload.status)
@@ -275,10 +263,10 @@ export function mapLive(
       const filledEntries = Math.max(1, entryOrders.length);
       const maxEntries = Math.max(filledEntries, conn.maxEntries);
 
-      const initialStake = numOrNull(entryOrders[0]?.cost) ?? num(t.stake_amount);
       const stakeUsed = numOrNull(t.stake_amount) ?? entryOrders.reduce((a, o) => a + num(o.cost), 0);
-      const multSum = conn.multipliers.slice(0, Math.max(0, maxEntries - 1)).reduce((a, b) => a + b, 0);
-      const stakeMax = numOrNull(t.max_stake_amount) ?? initialStake * (1 + multSum);
+      // bot-managed: freqtrade reports max_stake_amount when position
+      // adjustment is enabled; otherwise we don't invent a budget
+      const stakeMax = numOrNull(t.max_stake_amount);
 
       const profitRatio = numOrNull(t.profit_ratio);
       const profitPct =
@@ -287,10 +275,10 @@ export function mapLive(
         (avgEntry > 0 ? ((currentPrice - avgEntry) / avgEntry) * 100 : 0);
       const profitUsd = numOrNull(t.profit_abs) ?? (stakeUsed * profitPct) / 100;
 
-      const takeProfit = fmtPriceRaw(avgEntry * (1 + tpPct / 100));
+      const takeProfit = tpPct !== null ? fmtPriceRaw(avgEntry * (1 + tpPct / 100)) : null;
 
-      /* safety-order ladder */
-      // filled SOs from real orders
+      /* safety-order ladder — only what the bot really filled.
+         Pending SO triggers stay inside the strategy (adjust_trade_position). */
       const safetyOrders = entryOrders.slice(1).map((o, i) => {
         const price = num(o.average, num(o.price, firstEntry));
         const filledAt = str(o.order_date_hum);
@@ -305,19 +293,6 @@ export function mapLive(
           distancePct: undefined,
         };
       });
-      // pending SOs projected from ladder config
-      const pendStart = filledEntries - 1; // config index of next SO
-      for (let i = pendStart; i < Math.min(maxEntries - 1, conn.deviations.length); i++) {
-        const trigger = firstEntry * (1 + conn.deviations[i] / 100);
-        safetyOrders.push({
-          index: i + 1,
-          triggerPrice: fmtPriceRaw(trigger),
-          deviationPct: conn.deviations[i],
-          stake: +(initialStake * num(conn.multipliers[i], 1)).toFixed(2),
-          filled: false,
-          distancePct: +(((trigger - currentPrice) / currentPrice) * 100).toFixed(2),
-        });
-      }
 
       const candles = candlesMap[pair];
       const spark = candles
@@ -336,8 +311,8 @@ export function mapLive(
         filledEntries,
         maxEntries,
         stakeUsed: +stakeUsed.toFixed(2),
-        stakeMax: +stakeMax.toFixed(2),
-        budgetUsedPct: stakeMax > 0 ? +((stakeUsed / stakeMax) * 100).toFixed(1) : 0,
+        stakeMax: stakeMax !== null ? +stakeMax.toFixed(2) : null,
+        budgetUsedPct: stakeMax !== null && stakeMax > 0 ? +((stakeUsed / stakeMax) * 100).toFixed(1) : null,
         takeProfit,
         profitPct: +profitPct.toFixed(2),
         profitUsd: +profitUsd.toFixed(2),
@@ -384,7 +359,7 @@ export function mapLive(
   const today = dailyRows.length > 0 ? numOrNull(dailyRows[dailyRows.length - 1].abs_profit) : null;
 
   const soBudgetUsed = openTrades.reduce((a, t) => a + t.stakeUsed, 0);
-  const soBudgetMax = openTrades.reduce((a, t) => a + t.stakeMax, 0);
+  const soBudgetMax = openTrades.reduce((a, t) => a + (t.stakeMax ?? 0), 0);
 
   return {
     mode: "live",
@@ -396,8 +371,8 @@ export function mapLive(
       uptime: humanUptime(str(profit.bot_start_date) || null),
       version: str(cfg.version) || null,
       maxEntries: conn.maxEntries,
-      tpPct: +tpPct.toFixed(1),
-      soStepLabel: conn.deviations.map((d) => `${d}`).join(" / ") + "%",
+      tpPct: tpPct !== null ? +tpPct.toFixed(1) : null,
+      soStepLabel: "managed by bot",
     },
     stats: {
       balance: balanceTotal,

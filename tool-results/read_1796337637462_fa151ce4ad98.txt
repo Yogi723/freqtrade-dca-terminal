@@ -1,0 +1,602 @@
+     1→"use client";
+     2→
+     3→import { useState } from "react";
+     4→import {
+     5→  AreaChart,
+     6→  Area,
+     7→  XAxis,
+     8→  YAxis,
+     9→  Tooltip,
+    10→  ResponsiveContainer,
+    11→  ReferenceLine,
+    12→  CartesianGrid,
+    13→} from "recharts";
+    14→import {
+    15→  Activity,
+    16→  CircleDot,
+    17→  Clock,
+    18→  Wallet,
+    19→  TrendingUp,
+    20→  Percent,
+    21→  Layers,
+    22→  Zap,
+    23→  ChevronRight,
+    24→  Settings,
+    25→  RefreshCw,
+    26→  AlertTriangle,
+    27→} from "lucide-react";
+    28→import { fmtUsd, fmtSignUsd, fmtPct, fmtPrice, type OpenTrade } from "@/lib/dca-data";
+    29→import type { DashData } from "@/lib/ft-map";
+    30→import type { DashStatus } from "@/hooks/use-dashboard-data";
+    31→
+    32→const C = {
+    33→  card: "#181a20",
+    34→  border: "#2b3139",
+    35→  green: "#0ecb81",
+    36→  red: "#f6465d",
+    37→  yellow: "#fcd535",
+    38→  text: "#eaecef",
+    39→  dim: "#848e9c",
+    40→};
+    41→
+    42→interface Props {
+    43→  data: DashData;
+    44→  status: DashStatus;
+    45→  selectedPair: string;
+    46→  onSelectPair: (pair: string) => void;
+    47→  onOpenSettings: () => void;
+    48→  onRefresh: () => void;
+    49→}
+    50→
+    51→function Spark({ data, color, w = 72, h = 26 }: { data: number[]; color: string; w?: number; h?: number }) {
+    52→  if (data.length < 2) return null;
+    53→  const min = Math.min(...data);
+    54→  const max = Math.max(...data);
+    55→  const rng = max - min || 1;
+    56→  const pts = data
+    57→    .map((v, i) => `${(i / (data.length - 1)) * w},${h - ((v - min) / rng) * (h - 4) - 2}`)
+    58→    .join(" ");
+    59→  return (
+    60→    <svg width={w} height={h} className="overflow-visible">
+    61→      <polyline points={pts} fill="none" stroke={color} strokeWidth="1.5" />
+    62→    </svg>
+    63→  );
+    64→}
+    65→
+    66→function EntriesDots({ filled, max, color }: { filled: number; max: number; color: string }) {
+    67→  return (
+    68→    <div className="flex items-center gap-1">
+    69→      {Array.from({ length: max }, (_, i) => (
+    70→        <span
+    71→          key={i}
+    72→          className="h-1.5 w-1.5 rounded-full"
+    73→          style={{ background: i < filled ? color : "#2b3139" }}
+    74→        />
+    75→      ))}
+    76→    </div>
+    77→  );
+    78→}
+    79→
+    80→function Ladder({ trade }: { trade: OpenTrade }) {
+    81→  const rows = [
+    82→    { label: "TAKE PROFIT", price: trade.takeProfit, tone: "green", note: fmtPct(((trade.takeProfit - trade.currentPrice) / trade.currentPrice) * 100) },
+    83→    { label: "AVG ENTRY", price: trade.avgEntry, tone: "yellow", note: `${trade.filledEntries} fills` },
+    84→    ...trade.safetyOrders.map((s) => ({
+    85→      label: `SO${s.index}`,
+    86→      price: s.triggerPrice,
+    87→      tone: s.filled ? "green" : "gray",
+    88→      note: s.filled ? `filled ${s.deviationPct}%` : `${s.deviationPct}% · ${fmtPct(s.distancePct ?? 0)} away`,
+    89→    })),
+    90→    { label: "CURRENT", price: trade.currentPrice, tone: "current", note: "live" },
+    91→  ].sort((a, b) => b.price - a.price);
+    92→
+    93→  const toneStyle: Record<string, { c: string; bg: string }> = {
+    94→    green: { c: C.green, bg: "rgba(14,203,129,0.08)" },
+    95→    yellow: { c: C.yellow, bg: "rgba(252,211,53,0.08)" },
+    96→    gray: { c: "#5e6673", bg: "transparent" },
+    97→    current: { c: "#ffffff", bg: "rgba(255,255,255,0.06)" },
+    98→  };
+    99→
+   100→  return (
+   101→    <div className="flex flex-col gap-px">
+   102→      {rows.map((r, i) => {
+   103→        const st = toneStyle[r.tone];
+   104→        const isCurrent = r.tone === "current";
+   105→        return (
+   106→          <div
+   107→            key={`${r.label}-${i}`}
+   108→            className="flex items-center justify-between rounded px-3 py-2"
+   109→            style={{
+   110→              background: st.bg,
+   111→              borderLeft: `3px solid ${st.c}`,
+   112→              opacity: isCurrent ? 1 : 0.92,
+   113→            }}
+   114→          >
+   115→            <div className="flex items-center gap-2">
+   116→              {r.tone === "current" ? (
+   117→                <CircleDot className="h-3.5 w-3.5" style={{ color: st.c }} />
+   118→              ) : (
+   119→                <span className="h-1.5 w-1.5 rounded-full" style={{ background: st.c }} />
+   120→              )}
+   121→              <span
+   122→                className="text-[11px] font-semibold tracking-wide"
+   123→                style={{ color: isCurrent ? "#fff" : C.text }}
+   124→              >
+   125→                {r.label}
+   126→              </span>
+   127→            </div>
+   128→            <div className="text-right">
+   129→              <div className="font-mono text-xs" style={{ color: isCurrent ? "#fff" : C.text }}>
+   130→                {fmtPrice(r.price)}
+   131→              </div>
+   132→              <div className="font-mono text-[10px]" style={{ color: C.dim }}>
+   133→                {r.note}
+   134→              </div>
+   135→            </div>
+   136→          </div>
+   137→        );
+   138→      })}
+   139→    </div>
+   140→  );
+   141→}
+   142→
+   143→const chartTooltip = {
+   144→  backgroundColor: "#181a20",
+   145→  border: "1px solid #2b3139",
+   146→  borderRadius: 6,
+   147→  fontSize: 12,
+   148→  color: "#eaecef",
+   149→};
+   150→
+   151→export default function DesignATerminal({ data, status, selectedPair, onSelectPair, onOpenSettings, onRefresh }: Props) {
+   152→  const { bot, stats } = data;
+   153→  const trade = data.openTrades.find((t) => t.pair === selectedPair) ?? data.openTrades[0];
+   154→  const g = C.green;
+   155→  const r = C.red;
+   156→
+   157→  const handleSelect = (pair: string) => {
+   158→    onSelectPair(pair);
+   159→    if (typeof window !== "undefined" && window.innerWidth < 768) {
+   160→      window.scrollTo({ top: 0, behavior: "smooth" });
+   161→    }
+   162→  };
+   163→
+   164→  const modeChip =
+   165→    status.state === "live" ? (
+   166→      <span className="flex items-center gap-1.5 rounded border border-[#0ecb81]/40 bg-[#0ecb81]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0ecb81]">
+   167→        <span className="relative flex h-2 w-2">
+   168→          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0ecb81] opacity-60" />
+   169→          <span className="relative inline-flex h-2 w-2 rounded-full bg-[#0ecb81]" />
+   170→        </span>
+   171→        {bot.mode}
+   172→      </span>
+   173→    ) : status.state === "error" ? (
+   174→      <span className="flex items-center gap-1.5 rounded border border-[#f6465d]/40 bg-[#f6465d]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#f6465d]">
+   175→        <AlertTriangle className="h-3 w-3" /> OFFLINE
+   176→      </span>
+   177→    ) : (
+   178→      <span className="flex items-center gap-1.5 rounded border border-[#fcd535]/40 bg-[#fcd535]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#fcd535]">
+   179→        DEMO DATA
+   180→      </span>
+   181→    );
+   182→
+   183→  const kpis = [
+   184→    {
+   185→      icon: Wallet,
+   186→      label: "TOTAL BALANCE",
+   187→      value: stats.balance === null ? "—" : `$${fmtUsd(stats.balance)}`,
+   188→      sub: data.mode === "live" ? `stake ${bot.stakeCurrency}` : "start $10,000.00",
+   189→      color: C.text,
+   190→    },
+   191→    {
+   192→      icon: TrendingUp,
+   193→      label: "OPEN P&L",
+   194→      value: fmtSignUsd(stats.unrealizedUsd),
+   195→      sub: `${stats.openCount} positions`,
+   196→      color: stats.unrealizedUsd >= 0 ? g : r,
+   197→    },
+   198→    {
+   199→      icon: Zap,
+   200→      label: "TODAY'S P&L",
+   201→      value: stats.todayPnlUsd === null ? "—" : fmtSignUsd(stats.todayPnlUsd),
+   202→      sub: `${stats.closedCount} closed · ${stats.openCount} open`,
+   203→      color: (stats.todayPnlUsd ?? 0) >= 0 ? g : r,
+   204→    },
+   205→    {
+   206→      icon: Percent,
+   207→      label: "WIN RATE",
+   208→      value: stats.winRate === null ? "—" : `${stats.winRate}%`,
+   209→      sub:
+   210→        stats.maxDrawdownPct !== null
+   211→          ? `${stats.maxDrawdownPct}% max DD`
+   212→          : bot.version
+   213→            ? `freqtrade ${bot.version}`
+   214→            : "live bot",
+   215→      color: C.text,
+   216→    },
+   217→    {
+   218→      icon: Layers,
+   219→      label: "SO BUDGET USED",
+   220→      value: `${stats.soBudgetPct}%`,
+   221→      sub: `$${fmtUsd(stats.soBudgetUsed, 0)} / $${fmtUsd(stats.soBudgetMax, 0)}`,
+   222→      color: C.yellow,
+   223→      bar: stats.soBudgetPct,
+   224→    },
+   225→  ];
+   226→
+   227→  return (
+   228→    <div className="min-h-screen bg-[#0b0e11] text-[#eaecef]">
+   229→      {/* top bar */}
+   230→      <header className="flex h-14 items-center justify-between gap-2 border-b border-[#2b3139] px-3 sm:px-4 md:h-12">
+   231→        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+   232→          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#fcd535] font-mono text-xs font-bold text-black">D</div>
+   233→          <span className="truncate text-sm font-bold tracking-wider">DCA TERMINAL</span>
+   234→          <span className="hidden rounded border border-[#2b3139] bg-[#181a20] px-2 py-0.5 font-mono text-[11px] text-[#848e9c] md:inline">{bot.name}</span>
+   235→        </div>
+   236→        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+   237→          {modeChip}
+   238→          {status.state !== "demo" && (
+   239→            <span className="hidden font-mono text-[11px] text-[#848e9c] md:inline">{status.latency} MS</span>
+   240→          )}
+   241→          {status.lastUpdated && (
+   242→            <span className="hidden font-mono text-[11px] text-[#848e9c] lg:inline">UPD {status.lastUpdated}</span>
+   243→          )}
+   244→          <button
+   245→            onClick={onRefresh}
+   246→            className="flex h-10 w-10 items-center justify-center rounded border border-[#2b3139] bg-[#181a20] text-[#848e9c] transition-colors hover:text-[#eaecef] md:h-9 md:w-9"
+   247→            title="Refresh now"
+   248→            aria-label="Refresh now"
+   249→          >
+   250→            <RefreshCw className="h-4 w-4" />
+   251→          </button>
+   252→          <button
+   253→            onClick={onOpenSettings}
+   254→            className="flex h-10 w-10 items-center justify-center rounded border border-[#2b3139] bg-[#181a20] text-[#848e9c] transition-colors hover:text-[#eaecef] md:h-9 md:w-9"
+   255→            title="Connect to freqtrade"
+   256→            aria-label="Open settings"
+   257→          >
+   258→            <Settings className="h-4 w-4" />
+   259→          </button>
+   260→        </div>
+   261→      </header>
+   262→
+   263→      {/* connection banner */}
+   264→      {status.error && status.state === "error" && (
+   265→        <div className="flex items-center gap-2 border-b border-[#f6465d]/30 bg-[#f6465d]/10 px-4 py-1.5 text-[11px] text-[#f6465d]">
+   266→          <AlertTriangle className="h-3 w-3 shrink-0" />
+   267→          {status.error} — {data.mode === "live" ? "showing last known live data" : "showing demo data"}
+   268→        </div>
+   269→      )}
+   270→      {status.error && status.state === "live" && (
+   271→        <div className="flex items-center gap-2 border-b border-[#2b3139] bg-[#181a20] px-4 py-1.5 text-[11px] text-[#848e9c]">
+   272→          <AlertTriangle className="h-3 w-3 shrink-0" />
+   273→          {status.error} — partial data refresh
+   274→        </div>
+   275→      )}
+   276→
+   277→      <div className="flex">
+   278→        {/* watchlist sidebar */}
+   279→        <aside className="hidden w-56 shrink-0 border-r border-[#2b3139] lg:block">
+   280→          <div className="px-4 py-2 text-[10px] font-semibold tracking-widest text-[#848e9c]">OPEN PAIRS</div>
+   281→          {data.openTrades.length === 0 && (
+   282→            <div className="px-4 py-3 text-[11px] text-[#848e9c]">No open positions</div>
+   283→          )}
+   284→          {data.openTrades.map((t) => {
+   285→            const active = t.pair === trade?.pair;
+   286→            const col = t.profitPct >= 0 ? g : r;
+   287→            return (
+   288→              <button
+   289→                key={t.pair}
+   290→                onClick={() => handleSelect(t.pair)}
+   291→                className={`flex w-full items-center justify-between border-l-2 px-4 py-2.5 text-left transition-colors ${
+   292→                  active ? "border-[#fcd535] bg-[#181a20]" : "border-transparent hover:bg-[#181a20]/60"
+   293→                }`}
+   294→              >
+   295→                <div>
+   296→                  <div className="text-xs font-semibold">{t.base}<span className="text-[#848e9c]">/USDT</span></div>
+   297→                  <div className="font-mono text-[10px] text-[#848e9c]">{fmtPrice(t.currentPrice)}</div>
+   298→                </div>
+   299→                <div className="flex flex-col items-end gap-1">
+   300→                  <span className="font-mono text-xs font-semibold" style={{ color: col }}>{fmtPct(t.profitPct)}</span>
+   301→                  <Spark data={t.spark} color={col} w={56} h={18} />
+   302→                </div>
+   303→              </button>
+   304→            );
+   305→          })}
+   306→          <div className="mt-2 border-t border-[#2b3139] px-4 py-2 text-[10px] font-semibold tracking-widest text-[#848e9c]">DCA ENGINE</div>
+   307→          <div className="space-y-1.5 px-4 py-2 font-mono text-[10px] text-[#848e9c]">
+   308→            <div className="flex justify-between"><span>MAX ENTRIES</span><span className="text-[#eaecef]">{bot.maxEntries}</span></div>
+   309→            <div className="flex justify-between"><span>TP FROM AVG</span><span className="text-[#eaecef]">+{bot.tpPct}%</span></div>
+   310→            <div className="flex justify-between"><span>SO STEPS</span><span className="text-right text-[#eaecef]">{bot.soStepLabel}</span></div>
+   311→            <div className="flex justify-between"><span>EXCHANGE</span><span className="text-[#eaecef]">{bot.exchange}</span></div>
+   312→          </div>
+   313→        </aside>
+   314→
+   315→        {/* main */}
+   316→        <main className="min-w-0 flex-1 p-4">
+   317→          {/* KPI row */}
+   318→          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+   319→            {kpis.map((k, i) => (
+   320→              <div key={k.label} className={`rounded border border-[#2b3139] bg-[#181a20] p-3 ${i === 4 ? "col-span-2 md:col-span-1" : ""}`}>
+   321→                <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-widest text-[#848e9c]">
+   322→                  <k.icon className="h-3 w-3" /> {k.label}
+   323→                </div>
+   324→                <div className="mt-1.5 font-mono text-base font-bold sm:text-lg" style={{ color: k.color }}>{k.value}</div>
+   325→                <div className="mt-0.5 truncate font-mono text-[10px] text-[#848e9c]">{k.sub}</div>
+   326→                {k.bar !== undefined && (
+   327→                  <div className="mt-2 h-1 w-full rounded bg-[#2b3139]">
+   328→                    <div className="h-1 rounded bg-[#fcd535]" style={{ width: `${k.bar}%` }} />
+   329→                  </div>
+   330→                )}
+   331→              </div>
+   332→            ))}
+   333→          </div>
+   334→
+   335→          {/* chart + ladder */}
+   336→          {trade ? (
+   337→            <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-3">
+   338→              <div className="rounded border border-[#2b3139] bg-[#181a20] p-4 xl:col-span-2">
+   339→                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+   340→                  <div className="flex flex-wrap items-baseline gap-2 sm:gap-3">
+   341→                    <span className="text-sm font-bold sm:text-base">{trade.pair}</span>
+   342→                    <span className="font-mono text-lg font-bold sm:text-xl" style={{ color: trade.profitPct >= 0 ? g : r }}>{fmtPrice(trade.currentPrice)}</span>
+   343→                    <span className="rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:text-[11px]" style={{ background: trade.profitPct >= 0 ? "rgba(14,203,129,.12)" : "rgba(246,70,93,.12)", color: trade.profitPct >= 0 ? g : r }}>
+   344→                      {fmtPct(trade.profitPct)}
+   345→                    </span>
+   346→                  </div>
+   347→                  <div className="font-mono text-[10px] text-[#848e9c]">ENTRY LADDER · {trade.priceHistory.length > 2 ? "RECENT CANDLES" : "SNAPSHOT"}</div>
+   348→                </div>
+   349→                <div style={{ height: 260 }}>
+   350→                  <ResponsiveContainer width="100%" height="100%">
+   351→                    <AreaChart data={trade.priceHistory} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+   352→                      <defs>
+   353→                        <linearGradient id="aArea" x1="0" y1="0" x2="0" y2="1">
+   354→                          <stop offset="0%" stopColor="#fcd535" stopOpacity={0.25} />
+   355→                          <stop offset="100%" stopColor="#fcd535" stopOpacity={0} />
+   356→                        </linearGradient>
+   357→                      </defs>
+   358→                      <CartesianGrid stroke="#2b3139" strokeDasharray="2 4" vertical={false} />
+   359→                      <XAxis dataKey="t" tick={{ fill: "#848e9c", fontSize: 10 }} tickLine={false} axisLine={false} interval={11} />
+   360→                      <YAxis domain={["auto", "auto"]} tick={{ fill: "#848e9c", fontSize: 10 }} tickLine={false} axisLine={false} width={64} tickFormatter={(v: number) => fmtPrice(v)} orientation="right" />
+   361→                      <Tooltip contentStyle={chartTooltip} labelStyle={{ color: "#848e9c" }} formatter={(v) => [fmtPrice(v as number), "price"]} />
+   362→                      <Area dataKey="p" stroke="#fcd535" strokeWidth={1.5} fill="url(#aArea)" />
+   363→                      <ReferenceLine y={trade.avgEntry} stroke="#fcd535" strokeDasharray="6 4" label={{ value: `AVG ${fmtPrice(trade.avgEntry)}`, fill: "#fcd535", fontSize: 10, position: "insideTopLeft" }} />
+   364→                      <ReferenceLine y={trade.takeProfit} stroke="#0ecb81" strokeDasharray="6 4" label={{ value: `TP ${fmtPrice(trade.takeProfit)}`, fill: "#0ecb81", fontSize: 10, position: "insideTopRight" }} />
+   365→                      {trade.safetyOrders.filter((s) => !s.filled).map((s) => (
+   366→                        <ReferenceLine key={s.index} y={s.triggerPrice} stroke="#848e9c" strokeDasharray="2 4" label={{ value: `SO${s.index} ${fmtPrice(s.triggerPrice)}`, fill: "#848e9c", fontSize: 10, position: "insideBottomLeft" }} />
+   367→                      ))}
+   368→                    </AreaChart>
+   369→                  </ResponsiveContainer>
+   370→                </div>
+   371→              </div>
+   372→
+   373→              <div className="rounded border border-[#2b3139] bg-[#181a20] p-4">
+   374→                <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
+   375→                  <span className="text-[10px] font-semibold tracking-widest text-[#848e9c] sm:text-[11px]">PRICE LADDER — {trade.pair}</span>
+   376→                  <span className="font-mono text-[10px]" style={{ color: trade.filledEntries === trade.maxEntries ? r : C.yellow }}>
+   377→                    {trade.filledEntries}/{trade.maxEntries} FILLED
+   378→                  </span>
+   379→                </div>
+   380→                <Ladder trade={trade} />
+   381→                <div className="mt-3 rounded border border-[#2b3139] p-3">
+   382→                  <div className="flex justify-between font-mono text-[11px]">
+   383→                    <span className="text-[#848e9c]">STAKE USED</span>
+   384→                    <span>${fmtUsd(trade.stakeUsed, 0)} <span className="text-[#848e9c]">/ ${fmtUsd(trade.stakeMax, 0)}</span></span>
+   385→                  </div>
+   386→                  <div className="mt-2 h-1.5 w-full rounded bg-[#2b3139]">
+   387→                    <div className="h-1.5 rounded" style={{ width: `${trade.budgetUsedPct}%`, background: trade.budgetUsedPct >= 99 ? r : C.yellow }} />
+   388→                  </div>
+   389→                  <div className="mt-1.5 text-right font-mono text-[10px] text-[#848e9c]">{trade.budgetUsedPct}% of DCA budget</div>
+   390→                </div>
+   391→              </div>
+   392→            </div>
+   393→          ) : (
+   394→            <div className="mt-4 flex h-48 flex-col items-center justify-center rounded border border-[#2b3139] bg-[#181a20] text-center">
+   395→              <Activity className="mb-2 h-6 w-6 text-[#848e9c]" />
+   396→              <div className="text-sm font-semibold text-[#eaecef]">No open positions</div>
+   397→              <div className="mt-1 text-xs text-[#848e9c]">New DCA entries will appear here automatically</div>
+   398→            </div>
+   399→          )}
+   400→
+   401→          {/* open trades table */}
+   402→          <div className="mt-4 rounded border border-[#2b3139] bg-[#181a20]">
+   403→            <div className="flex items-center gap-2 border-b border-[#2b3139] px-4 py-2.5 text-[11px] font-semibold tracking-widest text-[#848e9c]">
+   404→              <Activity className="h-3.5 w-3.5" /> OPEN POSITIONS — DCA STATUS
+   405→            </div>
+   406→            {/* mobile: card list */}
+   407→            <div className="space-y-2 p-3 md:hidden">
+   408→              {data.openTrades.length === 0 ? (
+   409→                <div className="py-6 text-center text-xs text-[#848e9c]">No open positions</div>
+   410→              ) : (
+   411→                data.openTrades.map((t) => {
+   412→                  const active = t.pair === trade?.pair;
+   413→                  const col = t.profitPct >= 0 ? g : r;
+   414→                  const nextSo = t.safetyOrders.find((s) => !s.filled);
+   415→                  return (
+   416→                    <button
+   417→                      key={t.pair}
+   418→                      onClick={() => handleSelect(t.pair)}
+   419→                      className={`block w-full rounded border px-3 py-2.5 text-left transition-colors ${
+   420→                        active
+   421→                          ? "border-[#fcd535]/60 bg-[#fcd535]/[0.06]"
+   422→                          : "border-[#2b3139] bg-[#0b0e11]/40 hover:bg-[#181a20]/70"
+   423→                      }`}
+   424→                    >
+   425→                      <div className="flex items-center justify-between gap-2">
+   426→                        <span className="text-xs font-semibold">{t.pair}</span>
+   427→                        <span className="font-mono text-xs font-semibold" style={{ color: col }}>
+   428→                          {fmtPct(t.profitPct)} · {fmtSignUsd(t.profitUsd)}
+   429→                        </span>
+   430→                      </div>
+   431→                      <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[#848e9c]">
+   432→                        <span className="flex items-center gap-1.5">
+   433→                          <EntriesDots filled={t.filledEntries} max={t.maxEntries} color={C.yellow} />
+   434→                          {t.filledEntries}/{t.maxEntries}
+   435→                        </span>
+   436→                        <span style={{ color: t.filledEntries === t.maxEntries ? r : C.text }}>
+   437→                          SO {t.filledEntries - 1}/{t.maxEntries - 1}
+   438→                        </span>
+   439→                      </div>
+   440→                      <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[#848e9c]">
+   441→                        <span>avg {fmtPrice(t.avgEntry)} → {fmtPrice(t.currentPrice)}</span>
+   442→                        <span>${fmtUsd(t.stakeUsed, 0)}/${fmtUsd(t.stakeMax, 0)}</span>
+   443→                      </div>
+   444→                      <div className="mt-1 font-mono text-[10px] text-[#848e9c]">
+   445→                        {nextSo ? (
+   446→                          <>next SO{nextSo.index} {fmtPct(nextSo.distancePct ?? 0)} away</>
+   447→                        ) : (
+   448→                          <span style={{ color: r }}>all safety orders filled — MAXED</span>
+   449→                        )}
+   450→                      </div>
+   451→                    </button>
+   452→                  );
+   453→                })
+   454→              )}
+   455→            </div>
+   456→
+   457→            {/* desktop: table */}
+   458→            <div className="hidden overflow-x-auto md:block">
+   459→              <table className="w-full min-w-[820px] font-mono text-xs">
+   460→                <thead>
+   461→                  <tr className="text-left text-[10px] text-[#848e9c]">
+   462→                    {["PAIR", "ENTRIES", "AVG ENTRY", "PRICE", "P&L %", "P&L $", "STAKE", "SO FILLED", "NEXT SO AWAY"].map((h) => (
+   463→                      <th key={h} className="px-4 py-2 font-medium">{h}</th>
+   464→                    ))}
+   465→                  </tr>
+   466→                </thead>
+   467→                <tbody>
+   468→                  {data.openTrades.length === 0 ? (
+   469→                    <tr>
+   470→                      <td colSpan={9} className="px-4 py-6 text-center text-[#848e9c]">No open positions</td>
+   471→                    </tr>
+   472→                  ) : (
+   473→                    data.openTrades.map((t) => {
+   474→                      const active = t.pair === trade?.pair;
+   475→                      const col = t.profitPct >= 0 ? g : r;
+   476→                      const nextSo = t.safetyOrders.find((s) => !s.filled);
+   477→                      return (
+   478→                        <tr
+   479→                          key={t.pair}
+   480→                          onClick={() => handleSelect(t.pair)}
+   481→                          className={`cursor-pointer border-t border-[#2b3139] transition-colors ${active ? "bg-[#fcd535]/[0.06]" : "hover:bg-[#181a20]/80"}`}
+   482→                        >
+   483→                          <td className="px-4 py-2.5 font-sans font-semibold">{t.pair}</td>
+   484→                          <td className="px-4 py-2.5"><EntriesDots filled={t.filledEntries} max={t.maxEntries} color={C.yellow} /> <span className="ml-2 text-[#848e9c]">{t.filledEntries}/{t.maxEntries}</span></td>
+   485→                          <td className="px-4 py-2.5">{fmtPrice(t.avgEntry)}</td>
+   486→                          <td className="px-4 py-2.5">{fmtPrice(t.currentPrice)}</td>
+   487→                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtPct(t.profitPct)}</td>
+   488→                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtSignUsd(t.profitUsd)}</td>
+   489→                          <td className="px-4 py-2.5 text-[#848e9c]">${fmtUsd(t.stakeUsed, 0)}/${fmtUsd(t.stakeMax, 0)}</td>
+   490→                          <td className="px-4 py-2.5">
+   491→                            <span style={{ color: t.filledEntries === t.maxEntries ? r : C.text }}>
+   492→                              {t.filledEntries - 1}/{t.maxEntries - 1}
+   493→                            </span>
+   494→                          </td>
+   495→                          <td className="px-4 py-2.5">
+   496→                            {nextSo ? (
+   497→                              <span className="text-[#848e9c]">SO{nextSo.index} {fmtPct(nextSo.distancePct ?? 0)}</span>
+   498→                            ) : (
+   499→                              <span style={{ color: r }}>MAXED</span>
+   500→                            )}
+   501→                          </td>
+   502→                        </tr>
+   503→                      );
+   504→                    })
+   505→                  )}
+   506→                </tbody>
+   507→              </table>
+   508→            </div>
+   509→          </div>
+   510→
+   511→          {/* closed trades */}
+   512→          <div className="mt-4 rounded border border-[#2b3139] bg-[#181a20]">
+   513→            <div className="flex items-center gap-2 border-b border-[#2b3139] px-4 py-2.5 text-[11px] font-semibold tracking-widest text-[#848e9c]">
+   514→              <Clock className="h-3.5 w-3.5" /> TRADE HISTORY
+   515→            </div>
+   516→            {/* mobile: card list */}
+   517→            <div className="space-y-2 p-3 md:hidden">
+   518→              {data.closedTrades.length === 0 ? (
+   519→                <div className="py-6 text-center text-xs text-[#848e9c]">No closed trades yet</div>
+   520→              ) : (
+   521→                data.closedTrades.map((t) => {
+   522→                  const col = t.profitUsd >= 0 ? g : r;
+   523→                  return (
+   524→                    <div key={`${t.id}-${t.pair}`} className="rounded border border-[#2b3139] bg-[#0b0e11]/40 px-3 py-2.5">
+   525→                      <div className="flex items-center justify-between gap-2">
+   526→                        <span className="text-xs font-semibold">{t.pair}</span>
+   527→                        <span className="font-mono text-xs font-semibold" style={{ color: col }}>
+   528→                          {fmtSignUsd(t.profitUsd)} <span className="opacity-70">({fmtPct(t.profitPct)})</span>
+   529→                        </span>
+   530→                      </div>
+   531→                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-[#848e9c]">
+   532→                        <span
+   533→                          className="rounded px-1.5 py-0.5 font-mono"
+   534→                          style={{ background: t.reason === "Stop-loss" ? "rgba(246,70,93,.12)" : "rgba(14,203,129,.12)", color: t.reason === "Stop-loss" ? r : g }}
+   535→                        >
+   536→                          {t.reason}
+   537→                        </span>
+   538→                        <span className="font-mono">
+   539→                          {t.entries > 0 ? `${t.entries} fills · ` : ""}{t.duration} · {t.closedAt}
+   540→                        </span>
+   541→                      </div>
+   542→                    </div>
+   543→                  );
+   544→                })
+   545→              )}
+   546→            </div>
+   547→
+   548→            {/* desktop: table */}
+   549→            <div className="hidden overflow-x-auto md:block">
+   550→              <table className="w-full min-w-[720px] font-mono text-xs">
+   551→                <thead>
+   552→                  <tr className="text-left text-[10px] text-[#848e9c]">
+   553→                    {["PAIR", "CLOSED", "REASON", "ENTRIES", "DURATION", "P&L %", "P&L $"].map((h) => (
+   554→                      <th key={h} className="px-4 py-2 font-medium">{h}</th>
+   555→                    ))}
+   556→                  </tr>
+   557→                </thead>
+   558→                <tbody>
+   559→                  {data.closedTrades.length === 0 ? (
+   560→                    <tr>
+   561→                      <td colSpan={7} className="px-4 py-6 text-center text-[#848e9c]">No closed trades yet</td>
+   562→                    </tr>
+   563→                  ) : (
+   564→                    data.closedTrades.map((t) => {
+   565→                      const col = t.profitUsd >= 0 ? g : r;
+   566→                      return (
+   567→                        <tr key={`${t.id}-${t.pair}`} className="border-t border-[#2b3139] hover:bg-[#181a20]/80">
+   568→                          <td className="px-4 py-2.5 font-sans font-semibold">{t.pair}</td>
+   569→                          <td className="px-4 py-2.5 text-[#848e9c]">{t.closedAt}</td>
+   570→                          <td className="px-4 py-2.5">
+   571→                            <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: t.reason === "Stop-loss" ? "rgba(246,70,93,.12)" : "rgba(14,203,129,.12)", color: t.reason === "Stop-loss" ? r : g }}>
+   572→                              {t.reason}
+   573→                            </span>
+   574→                          </td>
+   575→                          <td className="px-4 py-2.5 text-[#848e9c]">{t.entries > 0 ? t.entries : "—"}</td>
+   576→                          <td className="px-4 py-2.5 text-[#848e9c]">{t.duration}</td>
+   577→                          <td className="px-4 py-2.5" style={{ color: col }}>{fmtPct(t.profitPct)}</td>
+   578→                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtSignUsd(t.profitUsd)}</td>
+   579→                        </tr>
+   580→                      );
+   581→                    })
+   582→                  )}
+   583→                </tbody>
+   584→              </table>
+   585→            </div>
+   586→          </div>
+   587→
+   588→          <div className="mt-4 flex items-center justify-between rounded border border-[#2b3139] bg-[#181a20] px-4 py-2 font-mono text-[10px] text-[#848e9c]">
+   589→            <span className="flex items-center gap-1.5">
+   590→              <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.state === "error" ? r : g }} />
+   591→              {status.state === "demo" ? "DEMO MODE" : status.state === "error" ? "CONNECTION ERROR" : "WS CONNECTED · LATENCY " + status.latency + " MS"}
+   592→            </span>
+   593→            <span className="hidden items-center gap-1 sm:flex">
+   594→              {data.mode === "live" ? `freqtrade ${bot.version ?? ""} · ` : ""}click a pair or row to inspect its ladder <ChevronRight className="h-3 w-3" />
+   595→            </span>
+   596→          </div>
+   597→        </main>
+   598→      </div>
+   599→    </div>
+   600→  );
+   601→}
+   602→

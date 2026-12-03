@@ -274,7 +274,7 @@ export default function DesignBMinimal() {
                           <div className="mt-3 grid grid-cols-3 gap-3 text-center">
                             <div className="rounded-lg bg-slate-50 py-2">
                               <div className="text-[10px] text-slate-500">Take profit</div>
-                              <div className="text-xs font-semibold text-emerald-600">{fmtPrice(t.takeProfit)}</div>
+                              <div className="text-xs font-semibold text-emerald-600">{t.takeProfit !== null ? fmtPrice(t.takeProfit) : "—"}</div>
                             </div>
                             <div className="rounded-lg bg-slate-50 py-2">
                               <div className="text-[10px] text-slate-500">Next SO away</div>
@@ -282,7 +282,7 @@ export default function DesignBMinimal() {
                             </div>
                             <div className="rounded-lg bg-slate-50 py-2">
                               <div className="text-[10px] text-slate-500">Budget used</div>
-                              <div className="text-xs font-semibold text-slate-700">{t.budgetUsedPct}%</div>
+                              <div className="text-xs font-semibold text-slate-700">{t.budgetUsedPct !== null ? `${t.budgetUsedPct}%` : "—"}</div>
                             </div>
                           </div>
                         </div>

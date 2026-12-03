@@ -32,9 +32,11 @@ export interface OpenTrade {
   filledEntries: number; // includes initial entry
   maxEntries: number;
   stakeUsed: number;
-  stakeMax: number;
-  budgetUsedPct: number;
-  takeProfit: number;
+  /** null in live mode when the bot doesn't expose max_stake_amount */
+  stakeMax: number | null;
+  budgetUsedPct: number | null;
+  /** null in live mode when the bot's minimal_roi is not published */
+  takeProfit: number | null;
   profitPct: number;
   profitUsd: number;
   nextSoDistancePct?: number;
@@ -267,7 +269,7 @@ export function getStats(): BotStats {
   const unrealizedUsd = openTrades.reduce((a, t) => a + t.profitUsd, 0);
   const wins = closedTrades.filter((t) => t.profitUsd > 0).length;
   const soBudgetUsed = openTrades.reduce((a, t) => a + t.stakeUsed, 0);
-  const soBudgetMax = openTrades.reduce((a, t) => a + t.stakeMax, 0);
+  const soBudgetMax = openTrades.reduce((a, t) => a + (t.stakeMax ?? 0), 0);
   return {
     balance: +(bot.startBalance + realizedUsd + unrealizedUsd).toFixed(2),
     realizedUsd: +realizedUsd.toFixed(2),
