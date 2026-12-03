@@ -154,6 +154,13 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
   const g = C.green;
   const r = C.red;
 
+  const handleSelect = (pair: string) => {
+    onSelectPair(pair);
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   const modeChip =
     status.state === "live" ? (
       <span className="flex items-center gap-1.5 rounded border border-[#0ecb81]/40 bg-[#0ecb81]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0ecb81]">
@@ -220,13 +227,13 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
   return (
     <div className="min-h-screen bg-[#0b0e11] text-[#eaecef]">
       {/* top bar */}
-      <header className="flex h-12 items-center justify-between border-b border-[#2b3139] px-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-6 w-6 items-center justify-center rounded bg-[#fcd535] font-mono text-xs font-bold text-black">D</div>
-          <span className="text-sm font-bold tracking-wider">DCA TERMINAL</span>
-          <span className="rounded border border-[#2b3139] bg-[#181a20] px-2 py-0.5 font-mono text-[11px] text-[#848e9c]">{bot.name}</span>
+      <header className="flex h-14 items-center justify-between gap-2 border-b border-[#2b3139] px-3 sm:px-4 md:h-12">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#fcd535] font-mono text-xs font-bold text-black">D</div>
+          <span className="truncate text-sm font-bold tracking-wider">DCA TERMINAL</span>
+          <span className="hidden rounded border border-[#2b3139] bg-[#181a20] px-2 py-0.5 font-mono text-[11px] text-[#848e9c] md:inline">{bot.name}</span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           {modeChip}
           {status.state !== "demo" && (
             <span className="hidden font-mono text-[11px] text-[#848e9c] md:inline">{status.latency} MS</span>
@@ -236,19 +243,19 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
           )}
           <button
             onClick={onRefresh}
-            className="rounded border border-[#2b3139] bg-[#181a20] p-1.5 text-[#848e9c] transition-colors hover:text-[#eaecef]"
+            className="flex h-10 w-10 items-center justify-center rounded border border-[#2b3139] bg-[#181a20] text-[#848e9c] transition-colors hover:text-[#eaecef] md:h-9 md:w-9"
             title="Refresh now"
             aria-label="Refresh now"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-4 w-4" />
           </button>
           <button
             onClick={onOpenSettings}
-            className="rounded border border-[#2b3139] bg-[#181a20] p-1.5 text-[#848e9c] transition-colors hover:text-[#eaecef]"
+            className="flex h-10 w-10 items-center justify-center rounded border border-[#2b3139] bg-[#181a20] text-[#848e9c] transition-colors hover:text-[#eaecef] md:h-9 md:w-9"
             title="Connect to freqtrade"
             aria-label="Open settings"
           >
-            <Settings className="h-3.5 w-3.5" />
+            <Settings className="h-4 w-4" />
           </button>
         </div>
       </header>
@@ -280,7 +287,7 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
             return (
               <button
                 key={t.pair}
-                onClick={() => onSelectPair(t.pair)}
+                onClick={() => handleSelect(t.pair)}
                 className={`flex w-full items-center justify-between border-l-2 px-4 py-2.5 text-left transition-colors ${
                   active ? "border-[#fcd535] bg-[#181a20]" : "border-transparent hover:bg-[#181a20]/60"
                 }`}
@@ -309,13 +316,13 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
         <main className="min-w-0 flex-1 p-4">
           {/* KPI row */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-            {kpis.map((k) => (
-              <div key={k.label} className="rounded border border-[#2b3139] bg-[#181a20] p-3">
+            {kpis.map((k, i) => (
+              <div key={k.label} className={`rounded border border-[#2b3139] bg-[#181a20] p-3 ${i === 4 ? "col-span-2 md:col-span-1" : ""}`}>
                 <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-widest text-[#848e9c]">
                   <k.icon className="h-3 w-3" /> {k.label}
                 </div>
-                <div className="mt-1.5 font-mono text-lg font-bold" style={{ color: k.color }}>{k.value}</div>
-                <div className="mt-0.5 font-mono text-[10px] text-[#848e9c]">{k.sub}</div>
+                <div className="mt-1.5 font-mono text-base font-bold sm:text-lg" style={{ color: k.color }}>{k.value}</div>
+                <div className="mt-0.5 truncate font-mono text-[10px] text-[#848e9c]">{k.sub}</div>
                 {k.bar !== undefined && (
                   <div className="mt-2 h-1 w-full rounded bg-[#2b3139]">
                     <div className="h-1 rounded bg-[#fcd535]" style={{ width: `${k.bar}%` }} />
@@ -329,11 +336,11 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
           {trade ? (
             <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-3">
               <div className="rounded border border-[#2b3139] bg-[#181a20] p-4 xl:col-span-2">
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-base font-bold">{trade.pair}</span>
-                    <span className="font-mono text-xl font-bold" style={{ color: trade.profitPct >= 0 ? g : r }}>{fmtPrice(trade.currentPrice)}</span>
-                    <span className="rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold" style={{ background: trade.profitPct >= 0 ? "rgba(14,203,129,.12)" : "rgba(246,70,93,.12)", color: trade.profitPct >= 0 ? g : r }}>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline gap-2 sm:gap-3">
+                    <span className="text-sm font-bold sm:text-base">{trade.pair}</span>
+                    <span className="font-mono text-lg font-bold sm:text-xl" style={{ color: trade.profitPct >= 0 ? g : r }}>{fmtPrice(trade.currentPrice)}</span>
+                    <span className="rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:text-[11px]" style={{ background: trade.profitPct >= 0 ? "rgba(14,203,129,.12)" : "rgba(246,70,93,.12)", color: trade.profitPct >= 0 ? g : r }}>
                       {fmtPct(trade.profitPct)}
                     </span>
                   </div>
@@ -364,8 +371,8 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
               </div>
 
               <div className="rounded border border-[#2b3139] bg-[#181a20] p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold tracking-widest text-[#848e9c]">PRICE LADDER — {trade.pair}</span>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
+                  <span className="text-[10px] font-semibold tracking-widest text-[#848e9c] sm:text-[11px]">PRICE LADDER — {trade.pair}</span>
                   <span className="font-mono text-[10px]" style={{ color: trade.filledEntries === trade.maxEntries ? r : C.yellow }}>
                     {trade.filledEntries}/{trade.maxEntries} FILLED
                   </span>
@@ -396,7 +403,59 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
             <div className="flex items-center gap-2 border-b border-[#2b3139] px-4 py-2.5 text-[11px] font-semibold tracking-widest text-[#848e9c]">
               <Activity className="h-3.5 w-3.5" /> OPEN POSITIONS — DCA STATUS
             </div>
-            <div className="overflow-x-auto">
+            {/* mobile: card list */}
+            <div className="space-y-2 p-3 md:hidden">
+              {data.openTrades.length === 0 ? (
+                <div className="py-6 text-center text-xs text-[#848e9c]">No open positions</div>
+              ) : (
+                data.openTrades.map((t) => {
+                  const active = t.pair === trade?.pair;
+                  const col = t.profitPct >= 0 ? g : r;
+                  const nextSo = t.safetyOrders.find((s) => !s.filled);
+                  return (
+                    <button
+                      key={t.pair}
+                      onClick={() => handleSelect(t.pair)}
+                      className={`block w-full rounded border px-3 py-2.5 text-left transition-colors ${
+                        active
+                          ? "border-[#fcd535]/60 bg-[#fcd535]/[0.06]"
+                          : "border-[#2b3139] bg-[#0b0e11]/40 hover:bg-[#181a20]/70"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold">{t.pair}</span>
+                        <span className="font-mono text-xs font-semibold" style={{ color: col }}>
+                          {fmtPct(t.profitPct)} · {fmtSignUsd(t.profitUsd)}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[#848e9c]">
+                        <span className="flex items-center gap-1.5">
+                          <EntriesDots filled={t.filledEntries} max={t.maxEntries} color={C.yellow} />
+                          {t.filledEntries}/{t.maxEntries}
+                        </span>
+                        <span style={{ color: t.filledEntries === t.maxEntries ? r : C.text }}>
+                          SO {t.filledEntries - 1}/{t.maxEntries - 1}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[#848e9c]">
+                        <span>avg {fmtPrice(t.avgEntry)} → {fmtPrice(t.currentPrice)}</span>
+                        <span>${fmtUsd(t.stakeUsed, 0)}/${fmtUsd(t.stakeMax, 0)}</span>
+                      </div>
+                      <div className="mt-1 font-mono text-[10px] text-[#848e9c]">
+                        {nextSo ? (
+                          <>next SO{nextSo.index} {fmtPct(nextSo.distancePct ?? 0)} away</>
+                        ) : (
+                          <span style={{ color: r }}>all safety orders filled — MAXED</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* desktop: table */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[820px] font-mono text-xs">
                 <thead>
                   <tr className="text-left text-[10px] text-[#848e9c]">
@@ -418,7 +477,7 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
                       return (
                         <tr
                           key={t.pair}
-                          onClick={() => onSelectPair(t.pair)}
+                          onClick={() => handleSelect(t.pair)}
                           className={`cursor-pointer border-t border-[#2b3139] transition-colors ${active ? "bg-[#fcd535]/[0.06]" : "hover:bg-[#181a20]/80"}`}
                         >
                           <td className="px-4 py-2.5 font-sans font-semibold">{t.pair}</td>
@@ -454,7 +513,40 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
             <div className="flex items-center gap-2 border-b border-[#2b3139] px-4 py-2.5 text-[11px] font-semibold tracking-widest text-[#848e9c]">
               <Clock className="h-3.5 w-3.5" /> TRADE HISTORY
             </div>
-            <div className="overflow-x-auto">
+            {/* mobile: card list */}
+            <div className="space-y-2 p-3 md:hidden">
+              {data.closedTrades.length === 0 ? (
+                <div className="py-6 text-center text-xs text-[#848e9c]">No closed trades yet</div>
+              ) : (
+                data.closedTrades.map((t) => {
+                  const col = t.profitUsd >= 0 ? g : r;
+                  return (
+                    <div key={`${t.id}-${t.pair}`} className="rounded border border-[#2b3139] bg-[#0b0e11]/40 px-3 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold">{t.pair}</span>
+                        <span className="font-mono text-xs font-semibold" style={{ color: col }}>
+                          {fmtSignUsd(t.profitUsd)} <span className="opacity-70">({fmtPct(t.profitPct)})</span>
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-[#848e9c]">
+                        <span
+                          className="rounded px-1.5 py-0.5 font-mono"
+                          style={{ background: t.reason === "Stop-loss" ? "rgba(246,70,93,.12)" : "rgba(14,203,129,.12)", color: t.reason === "Stop-loss" ? r : g }}
+                        >
+                          {t.reason}
+                        </span>
+                        <span className="font-mono">
+                          {t.entries > 0 ? `${t.entries} fills · ` : ""}{t.duration} · {t.closedAt}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* desktop: table */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[720px] font-mono text-xs">
                 <thead>
                   <tr className="text-left text-[10px] text-[#848e9c]">
@@ -498,7 +590,7 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.state === "error" ? r : g }} />
               {status.state === "demo" ? "DEMO MODE" : status.state === "error" ? "CONNECTION ERROR" : "WS CONNECTED · LATENCY " + status.latency + " MS"}
             </span>
-            <span className="flex items-center gap-1">
+            <span className="hidden items-center gap-1 sm:flex">
               {data.mode === "live" ? `freqtrade ${bot.version ?? ""} · ` : ""}click a pair or row to inspect its ladder <ChevronRight className="h-3 w-3" />
             </span>
           </div>
