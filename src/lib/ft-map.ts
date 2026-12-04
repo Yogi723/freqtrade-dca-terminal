@@ -89,6 +89,9 @@ export interface FtConn {
   username: string;
   password: string;
   refreshSec: number;
+  binanceEnabled: boolean;
+  binanceSymbol: string;
+  binanceInterval: string;
 }
 
 export const DEFAULT_CONN: FtConn = {
@@ -96,6 +99,9 @@ export const DEFAULT_CONN: FtConn = {
   username: "",
   password: "",
   refreshSec: 10,
+  binanceEnabled: false,
+  binanceSymbol: "BTC/USDT",
+  binanceInterval: "5m",
 };
 
 const LS_KEY = "ft_conn_v1";
@@ -111,6 +117,9 @@ export function loadConn(): FtConn {
       username: str(p.username),
       password: str(p.password),
       refreshSec: Math.max(5, num(p.refreshSec, 10)),
+      binanceEnabled: p.binanceEnabled === true,
+      binanceSymbol: str(p.binanceSymbol, "BTC/USDT"),
+      binanceInterval: str(p.binanceInterval, "5m"),
     };
   } catch {
     return DEFAULT_CONN;
@@ -538,3 +547,67 @@ export function mapCandles(raw: unknown): Candle[] {
 
 export const candlePath = (pair: string, timeframe: string) =>
   `pair_candles?pair=${encodeURIComponent(pair)}&timeframe=${encodeURIComponent(timeframe)}&limit=120`;
+
+/* ---------- Binance public data mapping ---------- */
+
+/** Map Binance ticker + klines into a minimal DashData (market data only). */
+export function mapBinance(
+  symbol: string,
+  price: number,
+  candles: { t: string; p: number }[],
+): DashData {
+  const base = symbol.split("/")[0] ?? symbol;
+  const openTrade: OpenTrade = {
+    id: 0,
+    pair: symbol,
+    base,
+    openDate: "",
+    firstEntry: price,
+    avgEntry: price,
+    currentPrice: price,
+    filledEntries: 1,
+    maxEntries: null,
+    stakeUsed: 0,
+    stakeMax: null,
+    budgetUsedPct: null,
+    takeProfit: null,
+    profitPct: 0,
+    profitUsd: 0,
+    safetyOrders: [],
+    priceHistory: candles.length > 0 ? candles : [{ t: "now", p: price }],
+    spark: candles.slice(-24).map((c) => c.p).length > 0 ? candles.slice(-24).map((c) => c.p) : [price],
+  };
+
+  const stats: DashStats = {
+    balance: null,
+    realizedUsd: 0,
+    unrealizedUsd: 0,
+    totalPnlUsd: 0,
+    todayPnlUsd: null,
+    winRate: null,
+    closedCount: 0,
+    openCount: 1,
+    soBudgetUsed: 0,
+    soBudgetMax: 0,
+    soBudgetPct: 0,
+    maxDrawdownPct: null,
+  };
+
+  return {
+    mode: "live",
+    bot: {
+      name: "Binance",
+      exchange: "Binance",
+      mode: "LIVE",
+      stakeCurrency: "USDT",
+      uptime: null,
+      version: null,
+      tpPct: null,
+      soStepLabel: "market data only",
+    },
+    stats,
+    openTrades: [openTrade],
+    closedTrades: [],
+  };
+}
+

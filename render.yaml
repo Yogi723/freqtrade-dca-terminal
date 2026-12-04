@@ -15,3 +15,5 @@ services:
         value: "freqtrade"
       - key: FT_API_PASSWORD
         value: "freqtrade"
+      - key: BINANCE_REST_BASE
+        value: "https://data-api.binance.vision"

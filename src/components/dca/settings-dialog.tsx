@@ -54,6 +54,9 @@ function SettingsForm({
   const [username, setUsername] = useState(conn.username);
   const [password, setPassword] = useState(conn.password);
   const [refreshSec, setRefreshSec] = useState(String(conn.refreshSec));
+  const [binanceEnabled, setBinanceEnabled] = useState(conn.binanceEnabled);
+  const [binanceSymbol, setBinanceSymbol] = useState(conn.binanceSymbol);
+  const [binanceInterval, setBinanceInterval] = useState(conn.binanceInterval);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -66,6 +69,9 @@ function SettingsForm({
     username: username.trim(),
     password,
     refreshSec: Math.max(5, parseInt(refreshSec, 10) || 10),
+    binanceEnabled,
+    binanceSymbol: binanceSymbol.trim() || "BTC/USDT",
+    binanceInterval: binanceInterval.trim() || "5m",
   });
 
   const handleTest = async () => {
@@ -100,10 +106,11 @@ function SettingsForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Connect to freqtrade</DialogTitle>
+        <DialogTitle>Connect to freqtrade / Binance</DialogTitle>
         <DialogDescription className="text-[#848e9c]">
-          Uses your bot&apos;s REST API (same one FreqUI uses). Credentials are stored only in this
-          browser and sent per-request to the proxy.
+          Connect to your freqtrade bot&apos;s REST API (same one FreqUI uses), or enable Binance
+          public market data (data-api.binance.vision) for live price &amp; candles. Credentials are
+          stored only in this browser.
         </DialogDescription>
       </DialogHeader>
 
@@ -177,6 +184,67 @@ function SettingsForm({
           </p>
         </div>
 
+        <div className="space-y-1.5">
+          <Label htmlFor="binance-enabled" className="text-[#eaecef]">Binance public data</Label>
+          <div className="flex items-center gap-2">
+            <input
+              id="binance-enabled"
+              type="checkbox"
+              checked={binanceEnabled}
+              onChange={(e) => {
+                setBinanceEnabled(e.target.checked);
+                setTestResult(null);
+              }}
+              className="rounded bg-[#0b0e11] border-[#2b3139] text-fcd535 focus:ring-fcd535"
+            />
+            <span className="text-xs text-[#848e9c]">
+              Use Binance public API (data-api.binance.vision) for live price &amp; candles
+            </span>
+          </div>
+          {binanceEnabled && (
+            <div className="space-y-1.5 pl-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="binance-symbol" className="text-[#eaecef]">Symbol</Label>
+                  <Input
+                    id="binance-symbol"
+                    placeholder="BTC/USDT"
+                    value={binanceSymbol}
+                    onChange={(e) => {
+                      setBinanceSymbol(e.target.value);
+                      setTestResult(null);
+                    }}
+                    className="border-[#2b3139] bg-[#0b0e11] font-mono text-sm text-[#eaecef] placeholder:text-[#5e6673]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="binance-interval" className="text-[#eaecef]">Interval</Label>
+                  <select
+                    id="binance-interval"
+                    value={binanceInterval}
+                    onChange={(e) => {
+                      setBinanceInterval(e.target.value);
+                      setTestResult(null);
+                    }}
+                    className="h-9 w-full rounded-md border border-[#2b3139] bg-[#0b0e11] px-3 text-sm text-[#eaecef]"
+                  >
+                    <option value="1m">1 minute</option>
+                    <option value="5m">5 minutes</option>
+                    <option value="15m">15 minutes</option>
+                    <option value="1h">1 hour</option>
+                    <option value="4h">4 hours</option>
+                    <option value="1d">1 day</option>
+                  </select>
+                </div>
+              </div>
+              <p className="text-[11px] text-[#848e9c]">
+                Public market data only — no account, balance, or trade data. Endpoint:
+                data-api.binance.vision
+              </p>
+            </div>
+          )}
+        </div>
+
         {testResult && (
           <div
             className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs ${
@@ -196,7 +264,7 @@ function SettingsForm({
           <Button
             variant="outline"
             onClick={handleTest}
-            disabled={testing || !url.trim()}
+            disabled={testing || (!url.trim() && !binanceEnabled)}
             className="flex-1 border-[#2b3139] bg-transparent text-[#eaecef] hover:bg-[#181a20] hover:text-white"
           >
             {testing && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
@@ -204,7 +272,7 @@ function SettingsForm({
           </Button>
           <Button
             onClick={handleSave}
-            disabled={!url.trim()}
+            disabled={!url.trim() && !binanceEnabled}
             className="flex-1 bg-[#fcd535] font-semibold text-black hover:bg-[#fcd535]/90"
           >
             Save &amp; connect
