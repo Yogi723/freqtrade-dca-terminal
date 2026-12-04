@@ -39,4 +39,4 @@ ENV NODE_ENV=production \
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "nohup python3 -m freqtrade trade -c /root/.freqtrade/config.json --userdir /root/user_data --strategy SimpleDCABot & sleep 5 && HOSTNAME=0.0.0.0 node .next/standalone/server.js"]
+CMD ["sh", "-c", "HOSTNAME=0.0.0.0 node .next/standalone/server.js"]
