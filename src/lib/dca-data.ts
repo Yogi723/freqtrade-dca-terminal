@@ -30,9 +30,10 @@ export interface OpenTrade {
   avgEntry: number;
   currentPrice: number;
   filledEntries: number; // includes initial entry
-  maxEntries: number;
+  /** null when the bot does not expose its max ladder size */
+  maxEntries: number | null;
   stakeUsed: number;
-  /** null in live mode when the bot doesn't expose max_stake_amount */
+  /** null in live mode — the bot does not expose the configured DCA budget */
   stakeMax: number | null;
   budgetUsedPct: number | null;
   /** null in live mode when the bot's minimal_roi is not published */
@@ -142,10 +143,27 @@ function makePriceHistory(first: number, current: number, seed: number) {
     const wiggle =
       Math.sin(x * 9 + seed * 1.7) * first * 0.011 +
       Math.sin(x * 23 + seed * 3.1) * first * 0.0045;
-    out.push({ t: `${n - 1 - i}h`, p: +(base + wiggle).toFixed(4) });
+    out.push({
+      t: i === n - 1 ? "now" : `${n - 1 - i}h`,
+      p: +(base + wiggle).toFixed(4),
+    });
   }
   out[n - 1].p = current;
   return out;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Adds hours to a demo label like "Dec 01, 14:30" (demo data only). */
+function addHours(label: string, hours: number): string | undefined {
+  const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{2}):(\d{2})$/.exec(label);
+  if (!m) return undefined;
+  const month = MONTHS.indexOf(m[1]);
+  if (month === -1) return undefined;
+  const d = new Date(new Date().getFullYear(), month, Number(m[2]), Number(m[3]), Number(m[4]));
+  if (Number.isNaN(d.getTime())) return undefined;
+  d.setHours(d.getHours() + hours);
+  return `${MONTHS[d.getMonth()]} ${String(d.getDate()).padStart(2, "0")}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 function makeSpark(first: number, current: number, seed: number) {
@@ -198,9 +216,7 @@ function computeTrade(cfg: TradeConfig): OpenTrade {
       stake: l.stake,
       filled,
       fillPrice: filled ? triggerPrice : undefined,
-      filledAt: filled
-        ? `Dec ${2 + i} ${String(10 + i * 3)}:${String(12 + i * 7).padStart(2, "0")}`
-        : undefined,
+      filledAt: filled ? addHours(cfg.openDate, (i + 1) * 6) : undefined,
       distancePct: filled
         ? undefined
         : +(((triggerPrice - cfg.currentPrice) / cfg.currentPrice) * 100).toFixed(2),

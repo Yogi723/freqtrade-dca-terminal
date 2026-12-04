@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: dca-terminal
+    runtime: docker
+    plan: free
+    dockerfilePath: "./Dockerfile"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: FT_API_URL
+        value: "http://127.0.0.1:8080"
+      - key: FT_API_USERNAME
+        value: "freqtrade"
+      - key: FT_API_PASSWORD
+        value: "freqtrade"

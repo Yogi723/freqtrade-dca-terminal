@@ -1,7 +1,10 @@
 #!/bin/bash
 
+# 获取脚本所在目录（.zscripts）
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
 # 配置项
-ROOT_DIR="/home/z/my-project/mini-services"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)/mini-services"
 DIST_DIR="/tmp/build_fullstack_$BUILD_ID/mini-services-dist"
 
 main() {

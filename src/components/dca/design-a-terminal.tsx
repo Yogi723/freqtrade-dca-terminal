@@ -25,7 +25,7 @@ import {
   RefreshCw,
   AlertTriangle,
 } from "lucide-react";
-import { fmtUsd, fmtSignUsd, fmtPct, fmtPrice, type OpenTrade } from "@/lib/dca-data";
+import { fmtUsd, fmtPct, fmtPrice, type OpenTrade } from "@/lib/dca-data";
 import type { DashData } from "@/lib/ft-map";
 import type { DashStatus } from "@/hooks/use-dashboard-data";
 
@@ -42,11 +42,26 @@ const C = {
 interface Props {
   data: DashData;
   status: DashStatus;
+  refreshing: boolean;
   selectedPair: string;
   onSelectPair: (pair: string) => void;
   onOpenSettings: () => void;
   onRefresh: () => void;
 }
+
+/** "2.41% below" / "1.20% above" — signed distance without double negatives. */
+function fmtDistance(pct: number | undefined): string {
+  if (pct === undefined || !Number.isFinite(pct)) return "—";
+  return `${Math.abs(pct).toFixed(2)}% ${pct < 0 ? "below" : "above"}`;
+}
+
+const soFillLabel = (t: OpenTrade): string => {
+  const filledSo = Math.max(0, t.filledEntries - 1);
+  return t.maxEntries !== null && t.maxEntries > 1
+    ? `${filledSo}/${t.maxEntries - 1}`
+    : `${filledSo}`;
+};
+
 
 function Spark({ data, color, w = 72, h = 26 }: { data: number[]; color: string; w?: number; h?: number }) {
   if (data.length < 2) return null;
@@ -63,10 +78,11 @@ function Spark({ data, color, w = 72, h = 26 }: { data: number[]; color: string;
   );
 }
 
-function EntriesDots({ filled, max, color }: { filled: number; max: number; color: string }) {
+function EntriesDots({ filled, max, color }: { filled: number; max: number | null; color: string }) {
+  const total = max ?? filled;
   return (
     <div className="flex items-center gap-1">
-      {Array.from({ length: max }, (_, i) => (
+      {Array.from({ length: total }, (_, i) => (
         <span
           key={i}
           className="h-1.5 w-1.5 rounded-full"
@@ -87,7 +103,7 @@ function Ladder({ trade, botManaged }: { trade: OpenTrade; botManaged: boolean }
       label: `SO${s.index}`,
       price: s.triggerPrice,
       tone: s.filled ? "green" : "gray",
-      note: s.filled ? `filled ${s.deviationPct}%` : `${s.deviationPct}% · ${fmtPct(s.distancePct ?? 0)} away`,
+      note: s.filled ? `filled ${s.deviationPct}%` : fmtDistance(s.distancePct),
     })),
     { label: "CURRENT", price: trade.currentPrice, tone: "current", note: "live" },
   ].sort((a, b) => b.price - a.price);
@@ -159,11 +175,18 @@ const chartTooltip = {
   color: "#eaecef",
 };
 
-export default function DesignATerminal({ data, status, selectedPair, onSelectPair, onOpenSettings, onRefresh }: Props) {
+export default function DesignATerminal({ data, status, refreshing, selectedPair, onSelectPair, onOpenSettings, onRefresh }: Props) {
   const { bot, stats } = data;
   const trade = data.openTrades.find((t) => t.pair === selectedPair) ?? data.openTrades[0];
   const g = C.green;
   const r = C.red;
+
+  // Only use "$" for USD-like stake currencies; other currencies are shown
+  // with their code in the KPI subtitles.
+  const curSym = bot.stakeCurrency === "USD" || bot.stakeCurrency === "USDT" ? "$" : "";
+  const money = (n: number, digits = 2) => `${curSym}${fmtUsd(n, digits)}`;
+  const signMoney = (n: number, digits = 2) =>
+    `${n >= 0 ? "+" : "-"}${curSym}${fmtUsd(Math.abs(n), digits)}`;
 
   const handleSelect = (pair: string) => {
     onSelectPair(pair);
@@ -195,21 +218,21 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
     {
       icon: Wallet,
       label: "TOTAL BALANCE",
-      value: stats.balance === null ? "—" : `$${fmtUsd(stats.balance)}`,
-      sub: data.mode === "live" ? `stake ${bot.stakeCurrency}` : "start $10,000.00",
+      value: stats.balance === null ? "—" : money(stats.balance),
+      sub: data.mode === "live" ? `stake ${bot.stakeCurrency}` : `start ${money(10000)}`,
       color: C.text,
     },
     {
       icon: TrendingUp,
       label: "OPEN P&L",
-      value: fmtSignUsd(stats.unrealizedUsd),
+      value: signMoney(stats.unrealizedUsd),
       sub: `${stats.openCount} positions`,
       color: stats.unrealizedUsd >= 0 ? g : r,
     },
     {
       icon: Zap,
       label: "TODAY'S P&L",
-      value: stats.todayPnlUsd === null ? "—" : fmtSignUsd(stats.todayPnlUsd),
+      value: stats.todayPnlUsd === null ? "—" : signMoney(stats.todayPnlUsd),
       sub: `${stats.closedCount} closed · ${stats.openCount} open`,
       color: (stats.todayPnlUsd ?? 0) >= 0 ? g : r,
     },
@@ -228,11 +251,16 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
     {
       icon: Layers,
       label: "SO BUDGET USED",
-      value: stats.soBudgetMax > 0 ? `${stats.soBudgetPct}%` : "—",
+      value:
+        stats.soBudgetMax > 0
+          ? `${stats.soBudgetPct}%`
+          : stats.soBudgetUsed > 0
+            ? money(stats.soBudgetUsed, 0)
+            : "—",
       sub:
         stats.soBudgetMax > 0
-          ? `$${fmtUsd(stats.soBudgetUsed, 0)} / $${fmtUsd(stats.soBudgetMax, 0)}`
-          : `$${fmtUsd(stats.soBudgetUsed, 0)} · max managed by bot`,
+          ? `${money(stats.soBudgetUsed, 0)} / ${money(stats.soBudgetMax, 0)}`
+          : "max managed by bot",
       color: C.yellow,
       bar: stats.soBudgetMax > 0 ? stats.soBudgetPct : undefined,
     },
@@ -261,7 +289,7 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
             title="Refresh now"
             aria-label="Refresh now"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
           </button>
           <button
             onClick={onOpenSettings}
@@ -307,7 +335,7 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
                 }`}
               >
                 <div>
-                  <div className="text-xs font-semibold">{t.base}<span className="text-[#848e9c]">/USDT</span></div>
+                  <div className="text-xs font-semibold">{t.base}<span className="text-[#848e9c]">/{t.pair.split("/")[1] ?? ""}</span></div>
                   <div className="font-mono text-[10px] text-[#848e9c]">{fmtPrice(t.currentPrice)}</div>
                 </div>
                 <div className="flex flex-col items-end gap-1">
@@ -319,7 +347,6 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
           })}
           <div className="mt-2 border-t border-[#2b3139] px-4 py-2 text-[10px] font-semibold tracking-widest text-[#848e9c]">DCA ENGINE</div>
           <div className="space-y-1.5 px-4 py-2 font-mono text-[10px] text-[#848e9c]">
-            <div className="flex justify-between"><span>MAX ENTRIES</span><span className="text-[#eaecef]">{bot.maxEntries}</span></div>
             <div className="flex justify-between"><span>TP FROM AVG</span><span className="text-[#eaecef]">{bot.tpPct !== null ? `+${bot.tpPct}%` : "bot"}</span></div>
             <div className="flex justify-between"><span>SO STEPS</span><span className="text-right text-[#eaecef]">{bot.soStepLabel}</span></div>
             <div className="flex justify-between"><span>EXCHANGE</span><span className="text-[#eaecef]">{bot.exchange}</span></div>
@@ -389,8 +416,8 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
               <div className="rounded border border-[#2b3139] bg-[#181a20] p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
                   <span className="text-[10px] font-semibold tracking-widest text-[#848e9c] sm:text-[11px]">PRICE LADDER — {trade.pair}</span>
-                  <span className="font-mono text-[10px]" style={{ color: trade.filledEntries === trade.maxEntries ? r : C.yellow }}>
-                    {trade.filledEntries}/{trade.maxEntries} FILLED
+                  <span className="font-mono text-[10px]" style={{ color: trade.maxEntries !== null && trade.filledEntries === trade.maxEntries ? r : C.yellow }}>
+                    {trade.maxEntries !== null ? `${trade.filledEntries}/${trade.maxEntries} FILLED` : `${trade.filledEntries} FILLED`}
                   </span>
                 </div>
                 <Ladder trade={trade} botManaged={data.mode === "live"} />
@@ -398,9 +425,9 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
                   <div className="flex justify-between font-mono text-[11px]">
                     <span className="text-[#848e9c]">STAKE USED</span>
                     <span>
-                      ${fmtUsd(trade.stakeUsed, 0)}
+                      {money(trade.stakeUsed, 0)}
                       {trade.stakeMax !== null && (
-                        <span className="text-[#848e9c]"> / ${fmtUsd(trade.stakeMax, 0)}</span>
+                        <span className="text-[#848e9c]"> / {money(trade.stakeMax, 0)}</span>
                       )}
                     </span>
                   </div>
@@ -450,25 +477,25 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold">{t.pair}</span>
                         <span className="font-mono text-xs font-semibold" style={{ color: col }}>
-                          {fmtPct(t.profitPct)} · {fmtSignUsd(t.profitUsd)}
+                          {fmtPct(t.profitPct)} · {signMoney(t.profitUsd)}
                         </span>
                       </div>
                       <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[#848e9c]">
                         <span className="flex items-center gap-1.5">
                           <EntriesDots filled={t.filledEntries} max={t.maxEntries} color={C.yellow} />
-                          {t.filledEntries}/{t.maxEntries}
+                          {t.maxEntries !== null ? `${t.filledEntries}/${t.maxEntries}` : `${t.filledEntries}`}
                         </span>
-                        <span style={{ color: t.filledEntries === t.maxEntries ? r : C.text }}>
-                          SO {t.filledEntries - 1}/{t.maxEntries - 1}
+                        <span style={{ color: t.maxEntries !== null && t.filledEntries === t.maxEntries ? r : C.text }}>
+                          SO {soFillLabel(t)}
                         </span>
                       </div>
                       <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[#848e9c]">
                         <span>avg {fmtPrice(t.avgEntry)} → {fmtPrice(t.currentPrice)}</span>
-                        <span>${fmtUsd(t.stakeUsed, 0)}{t.stakeMax !== null && `/${fmtUsd(t.stakeMax, 0)}`}</span>
+                        <span>{money(t.stakeUsed, 0)}{t.stakeMax !== null && `/${money(t.stakeMax, 0)}`}</span>
                       </div>
                       <div className="mt-1 font-mono text-[10px] text-[#848e9c]">
                         {nextSo ? (
-                          <>next SO{nextSo.index} {fmtPct(nextSo.distancePct ?? 0)} away</>
+                          <>next SO{nextSo.index} · {fmtDistance(nextSo.distancePct)}</>
                         ) : data.mode === "live" ? (
                           <span>SO ladder managed by your bot</span>
                         ) : (
@@ -508,20 +535,20 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
                           className={`cursor-pointer border-t border-[#2b3139] transition-colors ${active ? "bg-[#fcd535]/[0.06]" : "hover:bg-[#181a20]/80"}`}
                         >
                           <td className="px-4 py-2.5 font-sans font-semibold">{t.pair}</td>
-                          <td className="px-4 py-2.5"><EntriesDots filled={t.filledEntries} max={t.maxEntries} color={C.yellow} /> <span className="ml-2 text-[#848e9c]">{t.filledEntries}/{t.maxEntries}</span></td>
+                          <td className="px-4 py-2.5"><EntriesDots filled={t.filledEntries} max={t.maxEntries} color={C.yellow} /> <span className="ml-2 text-[#848e9c]">{t.maxEntries !== null ? `${t.filledEntries}/${t.maxEntries}` : `${t.filledEntries}`}</span></td>
                           <td className="px-4 py-2.5">{fmtPrice(t.avgEntry)}</td>
                           <td className="px-4 py-2.5">{fmtPrice(t.currentPrice)}</td>
                           <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtPct(t.profitPct)}</td>
-                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtSignUsd(t.profitUsd)}</td>
-                          <td className="px-4 py-2.5 text-[#848e9c]">${fmtUsd(t.stakeUsed, 0)}{t.stakeMax !== null && `/${fmtUsd(t.stakeMax, 0)}`}</td>
+                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{signMoney(t.profitUsd)}</td>
+                          <td className="px-4 py-2.5 text-[#848e9c]">{money(t.stakeUsed, 0)}{t.stakeMax !== null && `/${money(t.stakeMax, 0)}`}</td>
                           <td className="px-4 py-2.5">
-                            <span style={{ color: t.filledEntries === t.maxEntries ? r : C.text }}>
-                              {t.filledEntries - 1}/{t.maxEntries - 1}
+                            <span style={{ color: t.maxEntries !== null && t.filledEntries === t.maxEntries ? r : C.text }}>
+                              {soFillLabel(t)}
                             </span>
                           </td>
                           <td className="px-4 py-2.5">
                             {nextSo ? (
-                              <span className="text-[#848e9c]">SO{nextSo.index} {fmtPct(nextSo.distancePct ?? 0)}</span>
+                              <span className="text-[#848e9c]">SO{nextSo.index} {fmtDistance(nextSo.distancePct)}</span>
                             ) : data.mode === "live" ? (
                               <span className="text-[#848e9c]">bot-managed</span>
                             ) : (
@@ -554,13 +581,13 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold">{t.pair}</span>
                         <span className="font-mono text-xs font-semibold" style={{ color: col }}>
-                          {fmtSignUsd(t.profitUsd)} <span className="opacity-70">({fmtPct(t.profitPct)})</span>
+                          {signMoney(t.profitUsd)} <span className="opacity-70">({fmtPct(t.profitPct)})</span>
                         </span>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-[#848e9c]">
                         <span
                           className="rounded px-1.5 py-0.5 font-mono"
-                          style={{ background: t.reason === "Stop-loss" ? "rgba(246,70,93,.12)" : "rgba(14,203,129,.12)", color: t.reason === "Stop-loss" ? r : g }}
+                          style={{ background: t.profitUsd >= 0 ? "rgba(14,203,129,.12)" : "rgba(246,70,93,.12)", color: t.profitUsd >= 0 ? g : r }}
                         >
                           {t.reason}
                         </span>
@@ -597,14 +624,14 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
                           <td className="px-4 py-2.5 font-sans font-semibold">{t.pair}</td>
                           <td className="px-4 py-2.5 text-[#848e9c]">{t.closedAt}</td>
                           <td className="px-4 py-2.5">
-                            <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: t.reason === "Stop-loss" ? "rgba(246,70,93,.12)" : "rgba(14,203,129,.12)", color: t.reason === "Stop-loss" ? r : g }}>
+                            <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: t.profitUsd >= 0 ? "rgba(14,203,129,.12)" : "rgba(246,70,93,.12)", color: t.profitUsd >= 0 ? g : r }}>
                               {t.reason}
                             </span>
                           </td>
                           <td className="px-4 py-2.5 text-[#848e9c]">{t.entries > 0 ? t.entries : "—"}</td>
                           <td className="px-4 py-2.5 text-[#848e9c]">{t.duration}</td>
                           <td className="px-4 py-2.5" style={{ color: col }}>{fmtPct(t.profitPct)}</td>
-                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{fmtSignUsd(t.profitUsd)}</td>
+                          <td className="px-4 py-2.5 font-semibold" style={{ color: col }}>{signMoney(t.profitUsd)}</td>
                         </tr>
                       );
                     })
@@ -617,7 +644,7 @@ export default function DesignATerminal({ data, status, selectedPair, onSelectPa
           <div className="mt-4 flex items-center justify-between rounded border border-[#2b3139] bg-[#181a20] px-4 py-2 font-mono text-[10px] text-[#848e9c]">
             <span className="flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.state === "error" ? r : g }} />
-              {status.state === "demo" ? "DEMO MODE" : status.state === "error" ? "CONNECTION ERROR" : "WS CONNECTED · LATENCY " + status.latency + " MS"}
+              {status.state === "demo" ? "DEMO MODE" : status.state === "error" ? "CONNECTION ERROR" : "API CONNECTED · LATENCY " + status.latency + " MS"}
             </span>
             <span className="hidden items-center gap-1 sm:flex">
               {data.mode === "live" ? `freqtrade ${bot.version ?? ""} · ` : ""}click a pair or row to inspect its ladder <ChevronRight className="h-3 w-3" />

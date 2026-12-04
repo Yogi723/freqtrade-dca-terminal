@@ -206,7 +206,7 @@ export default function DesignBMinimal() {
                             </div>
                           ))}
                         </div>
-                        <div className="mt-1 text-right text-[10px] text-slate-500">{t.filledEntries}/{t.maxEntries} filled</div>
+                        <div className="mt-1 text-right text-[10px] text-slate-500">{t.maxEntries !== null ? `${t.filledEntries}/${t.maxEntries} filled` : `${t.filledEntries} filled`}</div>
                       </div>
                       <span className={`text-lg font-semibold tracking-tight ${pnl(t.profitUsd)}`}>{fmtSignUsd(t.profitUsd)}</span>
                       <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />

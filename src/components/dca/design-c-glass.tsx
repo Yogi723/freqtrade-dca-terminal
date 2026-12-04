@@ -152,7 +152,7 @@ export default function DesignCGlass() {
                 <span className="font-semibold">{t.pair}</span>
                 <span className={`font-mono text-xs ${pnl(t.profitPct)}`}>{fmtPct(t.profitPct)}</span>
                 <span className="flex items-center gap-1">
-                  {Array.from({ length: t.maxEntries }, (_, i) => (
+                  {Array.from({ length: t.maxEntries ?? t.filledEntries }, (_, i) => (
                     <span key={i} className={`h-1 w-1 rounded-full ${i < t.filledEntries ? (active ? "bg-emerald-300" : "bg-slate-400") : "bg-white/15"}`} />
                   ))}
                 </span>
@@ -231,8 +231,8 @@ export default function DesignCGlass() {
                 <h3 className="flex items-center gap-2 text-sm font-semibold">
                   <Target className="h-4 w-4 text-emerald-300" /> Safety order ladder
                 </h3>
-                <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${trade.filledEntries === trade.maxEntries ? "bg-rose-400/10 text-rose-300" : "bg-amber-400/10 text-amber-300"}`}>
-                  {trade.filledEntries}/{trade.maxEntries} filled
+                <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${trade.maxEntries !== null && trade.filledEntries === trade.maxEntries ? "bg-rose-400/10 text-rose-300" : "bg-amber-400/10 text-amber-300"}`}>
+                  {trade.maxEntries !== null ? `${trade.filledEntries}/${trade.maxEntries} filled` : `${trade.filledEntries} filled`}
                 </span>
               </div>
               <div className="relative space-y-3 before:absolute before:bottom-3 before:left-[15px] before:top-3 before:w-px before:bg-white/10">

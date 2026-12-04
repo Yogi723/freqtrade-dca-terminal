@@ -1,7 +1,11 @@
+/// <reference types="bun-types" />
+
 /**
  * Mock freqtrade REST API for local end-to-end testing of the DCA Terminal.
  * Serves realistic /api/v1/* payloads on port 3011 (no auth required).
  */
+
+export {};
 
 const PORT = 3011;
 
@@ -25,12 +29,13 @@ const order = (
   status: "closed",
   price,
   average: price,
+  safe_price: price,
   filled,
   amount: filled,
   cost,
   order_date: new Date(Date.now() - hoursAgo * 3600_000).toISOString(),
   order_date_hum: hoursAgo >= 24 ? `${Math.floor(hoursAgo / 24)} days ago` : `${Math.floor(hoursAgo)} hours ago`,
-  order_filled_timestamp: Math.floor((Date.now() - hoursAgo * 3600_000) / 1000),
+  order_filled_timestamp: Date.now() - hoursAgo * 3600_000,
   order_id: id,
   order_type: "limit",
   remaining: 0,
@@ -77,7 +82,6 @@ const trade = (
   initial_stop_loss_abs: openRateAvg * 0.94,
   initial_stop_loss_pct: -6.0,
   leverage: 1.0,
-  is_short: false,
   trade_direction: "long",
   timeframe: 5,
   exchange: "binance",
@@ -251,6 +255,7 @@ const showConfig = {
   minimal_roi: { "0": 0.03, "30": 0.015, "60": 0.008 },
   stoploss: -0.065,
   position_adjustment_enable: true,
+  max_entry_position_adjustment: 4,
   trailing_stop: true,
   order_types: { entry: "limit", exit: "limit" },
 };

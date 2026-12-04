@@ -168,8 +168,8 @@ export default function DesignDPro() {
                           <span className={active ? "text-[#f59e0b]" : ""}>▸ {t.pair}</span>
                         </td>
                         <td className="px-2 py-1.5 text-center">
-                          <span className={t.filledEntries === t.maxEntries ? "text-[#ef4444]" : "text-[#e5e5e5]"}>
-                            {t.filledEntries}/{t.maxEntries}
+                          <span className={t.maxEntries !== null && t.filledEntries === t.maxEntries ? "text-[#ef4444]" : "text-[#e5e5e5]"}>
+                            {t.maxEntries !== null ? `${t.filledEntries}/${t.maxEntries}` : `${t.filledEntries}`}
                           </span>
                         </td>
                         <td className="px-2 py-1.5 text-right">{fmtPrice(t.avgEntry)}</td>
@@ -212,16 +212,15 @@ export default function DesignDPro() {
               </div>
             </div>
             <div className="border-b border-[#262626]">
-              <div className="px-3 py-1.5 text-[10px] tracking-widest text-[#737373]">SECTION 03 / STRATEGY PARAMS</div>
+              <div className="px-3 py-1.5 text-[10px] tracking-widest text-[#737373]">SECTION 03 / BOT INFO</div>
               <table className="w-full text-[11px]">
                 <tbody>
                   {[
-                    ["MAX ENTRIES / TRADE", "5"],
-                    ["INITIAL STAKE", "$500 – $1,000"],
-                    ["SO DEVIATION STEP", "-2.0% ~ -11.5%"],
-                    ["SO STAKE MULTIPLIER", "1.5x → 4.0x"],
-                    ["TAKE PROFIT (FROM AVG)", "+3.0%"],
-                    ["STOPLOSS", "-6.5% (after SO4)"],
+                    ["EXCHANGE", bot.exchange],
+                    ["BOT MODE", bot.mode],
+                    ["STAKE CURRENCY", bot.stakeCurrency],
+                    ["FREQTRADE", bot.freqtradeVersion],
+                    ["STRATEGY PARAMS", "managed by bot"],
                     ["OPEN SO BUDGET", `$${fmtUsd(stats.soBudgetUsed, 0)} / $${fmtUsd(stats.soBudgetMax, 0)}`],
                     ["CLOSED / OPEN TRADES", `${stats.closedCount} / ${stats.openCount}`],
                   ].map(([k, v]) => (
@@ -269,8 +268,8 @@ export default function DesignDPro() {
           <div className="border-b border-[#262626]">
             <div className="flex items-center justify-between px-3 py-1.5 text-[10px] tracking-widest text-[#737373]">
               <span>LADDER INSPECTOR — {trade.pair}</span>
-              <span className={trade.filledEntries === trade.maxEntries ? "text-[#ef4444]" : "text-[#f59e0b]"}>
-                {trade.filledEntries}/{trade.maxEntries} FILLS
+              <span className={trade.maxEntries !== null && trade.filledEntries === trade.maxEntries ? "text-[#ef4444]" : "text-[#f59e0b]"}>
+                {trade.maxEntries !== null ? `${trade.filledEntries}/${trade.maxEntries} FILLS` : `${trade.filledEntries} FILLS`}
               </span>
             </div>
             <div className="px-2 pb-2">

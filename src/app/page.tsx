@@ -3,12 +3,13 @@
 import { useDashboardData } from "@/hooks/use-dashboard-data";
 import DesignATerminal from "@/components/dca/design-a-terminal";
 import { SettingsDialog } from "@/components/dca/settings-dialog";
-import { demoData, type FtConn } from "@/lib/ft-map";
+import { type FtConn } from "@/lib/ft-map";
 
 export default function Home() {
   const {
     data,
     status,
+    refreshing,
     conn,
     selectedPair,
     setSelectedPair,
@@ -27,8 +28,9 @@ export default function Home() {
   return (
     <>
       <DesignATerminal
-        data={data.mode === "live" ? data : demoData()}
+        data={data}
         status={status}
+        refreshing={refreshing}
         selectedPair={selectedPair}
         onSelectPair={setSelectedPair}
         onOpenSettings={() => setSettingsOpen(true)}

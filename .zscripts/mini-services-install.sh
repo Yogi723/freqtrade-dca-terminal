@@ -1,7 +1,10 @@
 #!/bin/bash
 
+# 获取脚本所在目录（.zscripts）
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
 # 配置项
-ROOT_DIR="/home/z/my-project/mini-services"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)/mini-services"
 
 main() {
     echo "🚀 开始批量安装依赖..."
