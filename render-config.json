@@ -14,21 +14,22 @@
     "trading_mode": "spot",
     "timeframe": "1m",
     "exchange": {
-        "name": "binance",
+        "name": "hyperliquid",
         "pair_whitelist": [
-            "ARB/USDT"
+            "BTC/USDC:USDC",
+            "ETH/USDC:USDC"
         ],
         "ccxt_config": {
             "urls": {
                 "api": {
-                    "public": "https://data-api.binance.vision/api/v3"
+                    "public": "https://api.hyperliquid.xyz"
                 }
             }
         },
         "ccxt_async_config": {
             "urls": {
                 "api": {
-                    "public": "https://data-api.binance.vision/api/v3"
+                    "public": "https://api.hyperliquid.xyz"
                 }
             }
         }
