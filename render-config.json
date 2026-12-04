@@ -18,8 +18,20 @@
         "pair_whitelist": [
             "ARB/USDT"
         ],
-        "ccxt_config": {},
-        "ccxt_async_config": {}
+        "ccxt_config": {
+            "urls": {
+                "api": {
+                    "public": "https://data-api.binance.vision/api/v3"
+                }
+            }
+        },
+        "ccxt_async_config": {
+            "urls": {
+                "api": {
+                    "public": "https://data-api.binance.vision/api/v3"
+                }
+            }
+        }
     },
     "entry_pricing": {
         "price_side": "other",
