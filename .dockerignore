@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.env*
+*.log
+dev.log
+server.log
+tsconfig.tsbuildinfo
+.zscripts
+upload
