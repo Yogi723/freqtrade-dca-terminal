@@ -383,9 +383,11 @@ export function useDashboardData() {
       const latency = Math.max(...results.map((r) => r.latency ?? 0));
       const firstError = results.find((r) => !r.ok)?.error ?? null;
 
-      // show_config and status are the core endpoints. If we've never had a
-      // successful load, don't pretend the demo data is a connection state.
-      if (!(ok[0] && ok[1]) && !hasLiveRef.current) {
+      // show_config is the core endpoint — it proves the bot API is reachable.
+      // status (open trades) may be slow or timeout when the bot is stopped;
+      // don't block the entire load on it. If we've never had a successful
+      // load, don't pretend the demo data is a connection state.
+      if (!ok[0] && !hasLiveRef.current) {
         setStatus({
           state: "error",
           latency,
