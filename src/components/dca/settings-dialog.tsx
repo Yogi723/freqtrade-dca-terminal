@@ -57,6 +57,9 @@ function SettingsForm({
   const [binanceEnabled, setBinanceEnabled] = useState(conn.binanceEnabled);
   const [binanceSymbol, setBinanceSymbol] = useState(conn.binanceSymbol);
   const [binanceInterval, setBinanceInterval] = useState(conn.binanceInterval);
+  const [hyperliquidEnabled, setHyperliquidEnabled] = useState(conn.hyperliquidEnabled);
+  const [hyperliquidSymbol, setHyperliquidSymbol] = useState(conn.hyperliquidSymbol);
+  const [hyperliquidInterval, setHyperliquidInterval] = useState(conn.hyperliquidInterval);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -72,6 +75,9 @@ function SettingsForm({
     binanceEnabled,
     binanceSymbol: binanceSymbol.trim() || "BTC/USDT",
     binanceInterval: binanceInterval.trim() || "5m",
+    hyperliquidEnabled,
+    hyperliquidSymbol: hyperliquidSymbol.trim() || "BTC/USDC",
+    hyperliquidInterval: hyperliquidInterval.trim() || "1m",
   });
 
   const handleTest = async () => {
@@ -106,11 +112,11 @@ function SettingsForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Connect to freqtrade / Binance</DialogTitle>
+        <DialogTitle>Connect to freqtrade / market data</DialogTitle>
         <DialogDescription className="text-[#848e9c]">
-          Connect to your freqtrade bot&apos;s REST API (same one FreqUI uses), or enable Binance
-          public market data (data-api.binance.vision) for live price &amp; candles. Credentials are
-          stored only in this browser.
+          Connect to your freqtrade bot&apos;s REST API (same one FreqUI uses), or enable public
+          market data (Binance data-api.binance.vision or Hyperliquid api.hyperliquid.xyz) for live
+          price &amp; candles. Credentials are stored only in this browser.
         </DialogDescription>
       </DialogHeader>
 
@@ -245,6 +251,67 @@ function SettingsForm({
           )}
         </div>
 
+        <div className="space-y-1.5">
+          <Label htmlFor="hyperliquid-enabled" className="text-[#eaecef]">Hyperliquid public data</Label>
+          <div className="flex items-center gap-2">
+            <input
+              id="hyperliquid-enabled"
+              type="checkbox"
+              checked={hyperliquidEnabled}
+              onChange={(e) => {
+                setHyperliquidEnabled(e.target.checked);
+                setTestResult(null);
+              }}
+              className="rounded bg-[#0b0e11] border-[#2b3139] text-fcd535 focus:ring-fcd535"
+            />
+            <span className="text-xs text-[#848e9c]">
+              Use Hyperliquid public API (api.hyperliquid.xyz) for live price &amp; candles
+            </span>
+          </div>
+          {hyperliquidEnabled && (
+            <div className="space-y-1.5 pl-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="hyperliquid-symbol" className="text-[#eaecef]">Symbol</Label>
+                  <Input
+                    id="hyperliquid-symbol"
+                    placeholder="BTC/USDC"
+                    value={hyperliquidSymbol}
+                    onChange={(e) => {
+                      setHyperliquidSymbol(e.target.value);
+                      setTestResult(null);
+                    }}
+                    className="border-[#2b3139] bg-[#0b0e11] font-mono text-sm text-[#eaecef] placeholder:text-[#5e6673]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="hyperliquid-interval" className="text-[#eaecef]">Interval</Label>
+                  <select
+                    id="hyperliquid-interval"
+                    value={hyperliquidInterval}
+                    onChange={(e) => {
+                      setHyperliquidInterval(e.target.value);
+                      setTestResult(null);
+                    }}
+                    className="h-9 w-full rounded-md border border-[#2b3139] bg-[#0b0e11] px-3 text-sm text-[#eaecef]"
+                  >
+                    <option value="1m">1 minute</option>
+                    <option value="5m">5 minutes</option>
+                    <option value="15m">15 minutes</option>
+                    <option value="1h">1 hour</option>
+                    <option value="4h">4 hours</option>
+                    <option value="1d">1 day</option>
+                  </select>
+                </div>
+              </div>
+              <p className="text-[11px] text-[#848e9c]">
+                Public market data only — no account, balance, or trade data. Endpoint:
+                api.hyperliquid.xyz
+              </p>
+            </div>
+          )}
+        </div>
+
         {testResult && (
           <div
             className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs ${
@@ -264,7 +331,7 @@ function SettingsForm({
           <Button
             variant="outline"
             onClick={handleTest}
-            disabled={testing || (!url.trim() && !binanceEnabled)}
+            disabled={testing || (!url.trim() && !binanceEnabled && !hyperliquidEnabled)}
             className="flex-1 border-[#2b3139] bg-transparent text-[#eaecef] hover:bg-[#181a20] hover:text-white"
           >
             {testing && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
@@ -272,7 +339,7 @@ function SettingsForm({
           </Button>
           <Button
             onClick={handleSave}
-            disabled={!url.trim() && !binanceEnabled}
+            disabled={!url.trim() && !binanceEnabled && !hyperliquidEnabled}
             className="flex-1 bg-[#fcd535] font-semibold text-black hover:bg-[#fcd535]/90"
           >
             Save &amp; connect

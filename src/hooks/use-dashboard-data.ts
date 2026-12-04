@@ -7,6 +7,7 @@ import {
   loadConn,
   mapBinance,
   mapCandles,
+  mapHyperliquid,
   mapLive,
   rec,
   saveConn,
@@ -15,6 +16,7 @@ import {
   type FtConn,
 } from "@/lib/ft-map";
 import { binanceCandles } from "@/lib/binance-data";
+import { hyperliquidCandles } from "@/lib/hyperliquid-data";
 
 interface FtResult {
   ok: boolean;
@@ -81,6 +83,57 @@ async function fetchBinance(c: FtConn): Promise<BinanceResult> {
   }
 }
 
+interface HyperliquidResult {
+  ok: boolean;
+  price?: number;
+  candles?: { t: string; p: number }[];
+  error?: string;
+}
+
+async function fetchHyperliquid(c: FtConn): Promise<HyperliquidResult> {
+  if (!c.hyperliquidSymbol) return { ok: false, error: "No Hyperliquid symbol configured" };
+  try {
+    const [tickerRes, klinesRes] = await Promise.all([
+      fetch("/api/hyperliquid", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "ticker", coin: c.hyperliquidSymbol }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      }),
+      fetch("/api/hyperliquid", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "klines", coin: c.hyperliquidSymbol, interval: c.hyperliquidInterval }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      }),
+    ]);
+    const tickerJson = (await tickerRes.json()) as {
+      ok: boolean;
+      coin?: string;
+      price?: number;
+      error?: string;
+    };
+    const klinesJson = (await klinesRes.json()) as {
+      ok: boolean;
+      klines?: { openTime: number; open: number; high: number; low: number; close: number; volume: number; closeTime: number; quoteVolume: number; trades: number }[];
+      error?: string;
+    };
+    if (!tickerJson.ok) {
+      return { ok: false, error: tickerJson.error ?? "Hyperliquid ticker failed" };
+    }
+    const candles = klinesJson.ok && klinesJson.klines ? hyperliquidCandles(klinesJson.klines) : [];
+    return {
+      ok: true,
+      price: tickerJson.price,
+      candles,
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Hyperliquid request failed" };
+  }
+}
+
 export interface DashStatus {
   state: "demo" | "live" | "error";
   latency: number;
@@ -135,6 +188,8 @@ export function useDashboardData() {
   const pendingRefreshRef = useRef(false);
   const binanceCacheRef = useRef<{ price: number; candles: { t: string; p: number }[]; ts: number } | null>(null);
   const BINANCE_TTL_MS = 30_000;
+  const hyperliquidCacheRef = useRef<{ price: number; candles: { t: string; p: number }[]; ts: number } | null>(null);
+  const HYPERLIQUID_TTL_MS = 30_000;
 
   /* keep refs in sync without writing them during render */
   useEffect(() => {
@@ -257,6 +312,62 @@ export function useDashboardData() {
       }
       return;
     }
+    if (c.hyperliquidEnabled && !c.baseUrl) {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      const generation = generationRef.current;
+      setRefreshing(true);
+      try {
+        const now = Date.now();
+        const cached = hyperliquidCacheRef.current;
+        let price: number;
+        let candles: { t: string; p: number }[];
+        if (cached && now - cached.ts < HYPERLIQUID_TTL_MS) {
+          price = cached.price;
+          candles = cached.candles;
+        } else {
+          const r = await fetchHyperliquid(c);
+          if (generation !== generationRef.current) return;
+          if (!r.ok) {
+            setStatus({
+              state: "error",
+              latency: 0,
+              lastUpdated: null,
+              error: r.error ?? "Could not reach Hyperliquid public API",
+            });
+            return;
+          }
+          price = r.price ?? 0;
+          candles = r.candles ?? [];
+          hyperliquidCacheRef.current = { price, candles, ts: now };
+        }
+        if (generation !== generationRef.current) return;
+        const mapped = mapHyperliquid(c.hyperliquidSymbol, price, candles);
+        setData(mapped);
+        setStatus({
+          state: "live",
+          latency: 0,
+          lastUpdated: new Date().toLocaleTimeString("en-GB"),
+          error: null,
+        });
+      } catch (e) {
+        if (generation === generationRef.current) {
+          setStatus((s) => ({
+            ...s,
+            state: "error",
+            error: e instanceof Error ? e.message : "Hyperliquid refresh failed",
+          }));
+        }
+      } finally {
+        busyRef.current = false;
+        setRefreshing(false);
+        if (pendingRefreshRef.current) {
+          pendingRefreshRef.current = false;
+          void refresh();
+        }
+      }
+      return;
+    }
     if (!c.baseUrl) {
       setStatus(DEMO_STATUS);
       return;
@@ -333,12 +444,12 @@ export function useDashboardData() {
   /* initial load (when a bot is configured or Binance public data is enabled) */
   useEffect(() => {
     const c = connRef.current;
-    if (c.baseUrl || c.binanceEnabled) void refresh();
+    if (c.baseUrl || c.binanceEnabled || c.hyperliquidEnabled) void refresh();
   }, [refresh]);
 
   /* polling */
   useEffect(() => {
-    const c = conn.baseUrl || conn.binanceEnabled ? conn : null;
+    const c = conn.baseUrl || conn.binanceEnabled || conn.hyperliquidEnabled ? conn : null;
     if (!c) return;
     const id = setInterval(() => void refresh(), Math.max(5, c.refreshSec) * 1000);
     return () => clearInterval(id);
@@ -346,15 +457,19 @@ export function useDashboardData() {
 
   /* re-fetch candles when the selected pair changes (live mode) */
   useEffect(() => {
-    if (!conn.baseUrl && !conn.binanceEnabled) return;
+    if (!conn.baseUrl && !conn.binanceEnabled && !conn.hyperliquidEnabled) return;
     if (conn.binanceEnabled) {
+      void refresh();
+      return;
+    }
+    if (conn.hyperliquidEnabled) {
       void refresh();
       return;
     }
     void fetchCandlesFor(selectedPair).then((updated) => {
       if (updated) recompute();
     });
-  }, [conn.baseUrl, conn.binanceEnabled, selectedPair, fetchCandlesFor, recompute]);
+  }, [conn.baseUrl, conn.binanceEnabled, conn.hyperliquidEnabled, selectedPair, fetchCandlesFor, recompute]);
 
   const handleSave = useCallback(
     (c: FtConn) => {
@@ -365,7 +480,10 @@ export function useDashboardData() {
         c.password !== prev.password ||
         c.binanceEnabled !== prev.binanceEnabled ||
         c.binanceSymbol !== prev.binanceSymbol ||
-        c.binanceInterval !== prev.binanceInterval;
+        c.binanceInterval !== prev.binanceInterval ||
+        c.hyperliquidEnabled !== prev.hyperliquidEnabled ||
+        c.hyperliquidSymbol !== prev.hyperliquidSymbol ||
+        c.hyperliquidInterval !== prev.hyperliquidInterval;
 
       saveConn(c);
       connRef.current = c;
@@ -373,12 +491,13 @@ export function useDashboardData() {
       // Discard any in-flight response from the previous connection.
       generationRef.current += 1;
 
-      if (!c.baseUrl && !c.binanceEnabled) {
+      if (!c.baseUrl && !c.binanceEnabled && !c.hyperliquidEnabled) {
         hasLiveRef.current = false;
         payloadRef.current = null;
         candlesRef.current = {};
         candlesFetchedAtRef.current = {};
         binanceCacheRef.current = null;
+        hyperliquidCacheRef.current = null;
         setData(demoData());
         setStatus(DEMO_STATUS);
       } else {
@@ -389,6 +508,7 @@ export function useDashboardData() {
           candlesRef.current = {};
           candlesFetchedAtRef.current = {};
           binanceCacheRef.current = null;
+          hyperliquidCacheRef.current = null;
           setData(demoData());
           setStatus(DEMO_STATUS);
         }

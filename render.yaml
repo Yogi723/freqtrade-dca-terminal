@@ -17,3 +17,5 @@ services:
         value: "freqtrade"
       - key: BINANCE_REST_BASE
         value: "https://data-api.binance.vision"
+      - key: HYPERLIQUID_INFO_BASE
+        value: "https://api.hyperliquid.xyz/info"
