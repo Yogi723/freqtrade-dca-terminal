@@ -4,7 +4,7 @@
     "stake_amount": 50,
     "dry_run": true,
     "dry_run_wallet": 1000,
-    "db_url": "sqlite:////home/yogi/user_data/tradesv3.dryrun.sqlite",
+    "db_url": "sqlite:////root/user_data/tradesv3.dryrun.sqlite",
     "unfilledtimeout": {
         "entry": 10,
         "exit": 10
