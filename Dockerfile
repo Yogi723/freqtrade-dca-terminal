@@ -37,6 +37,6 @@ ENV NODE_ENV=production \
     FT_API_USERNAME=freqtrade \
     FT_API_PASSWORD=freqtrade
 
-EXPOSE 3000 8080
+EXPOSE 3000
 
-CMD ["sh", "-c", "nohup python3 -m freqtrade trade -c /root/.freqtrade/config.json --userdir /root/user_data --strategy SimpleDCABot --logfile /tmp/bot.log > /tmp/bot-console.log 2>&1 & sleep 5 && node .next/standalone/server.js"]
+CMD ["sh", "-c", "nohup python3 -m freqtrade trade -c /root/.freqtrade/config.json --userdir /root/user_data --strategy SimpleDCABot --logfile /tmp/bot.log > /tmp/bot-console.log 2>&1 & sleep 5 && HOSTNAME=0.0.0.0 node .next/standalone/server.js"]
