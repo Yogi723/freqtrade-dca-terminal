@@ -30,6 +30,10 @@ RUN npx prisma generate && npm run build
 COPY render-config.json /root/.freqtrade/config.json
 COPY strategies/SimpleDCABot.py /root/user_data/strategies/SimpleDCABot.py
 
+# Entrypoint keeps freqtrade alive and runs the dashboard as PID 1.
+COPY render-entrypoint.sh /app/render-entrypoint.sh
+RUN chmod +x /app/render-entrypoint.sh
+
 ENV NODE_ENV=production \
     PORT=3000 \
     DATABASE_URL="file:/app/db/custom.db" \
@@ -39,4 +43,4 @@ ENV NODE_ENV=production \
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "nohup python3 -m freqtrade trade -c /root/.freqtrade/config.json --userdir /root/user_data --strategy SimpleDCABot & sleep 5 && HOSTNAME=0.0.0.0 node .next/standalone/server.js"]
+CMD ["/app/render-entrypoint.sh"]

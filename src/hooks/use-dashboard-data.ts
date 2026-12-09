@@ -195,6 +195,7 @@ export function useDashboardData() {
   const BINANCE_TTL_MS = 30_000;
   const hyperliquidCacheRef = useRef<{ price: number; candles: { t: string; p: number }[]; ts: number } | null>(null);
   const HYPERLIQUID_TTL_MS = 30_000;
+  const envProbedRef = useRef(false);
 
   /* keep refs in sync without writing them during render */
   useEffect(() => {
@@ -457,6 +458,36 @@ export function useDashboardData() {
   useEffect(() => {
     const c = connRef.current;
     if (c.baseUrl || c.binanceEnabled || c.hyperliquidEnabled) void refresh();
+  }, [refresh]);
+
+  /**
+   * Auto-connect to the freqtrade instance bundled in this deployment.
+   * On Render the bot runs in the same container and the proxy knows its URL
+   * via FT_API_URL; a fresh browser has no saved connection, so ask the server
+   * instead of falling back to demo data.
+   */
+  useEffect(() => {
+    const c = connRef.current;
+    if (c.baseUrl || c.binanceEnabled || c.hyperliquidEnabled) return;
+    if (envProbedRef.current) return;
+    envProbedRef.current = true;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/ft/env", { cache: "no-store" });
+        const j = (await res.json()) as { configured?: boolean; baseUrl?: string };
+        if (cancelled || !j.configured || !j.baseUrl) return;
+        const next = { ...connRef.current, baseUrl: j.baseUrl };
+        connRef.current = next;
+        setConn(next);
+        void refresh();
+      } catch {
+        // No bundled bot (e.g. static deployment) — stay in demo mode.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [refresh]);
 
   /* polling */

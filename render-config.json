@@ -10,7 +10,6 @@
         "exit": 10
     },
     "tradable_balance_ratio": 1.0,
-    "fiat_display_currency": "USD",
     "trading_mode": "spot",
     "initial_state": "running",
     "timeframe": "1m",
