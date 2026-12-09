@@ -1,26 +1,151 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  BINANCE_REST_BASE,
+  BINANCE_US_REST_BASE,
+  binanceKlines,
+  binanceTickerPrice,
+  type BinanceKline,
+} from "@/lib/binance-data";
+import { gateKlines, gateTickerPrice, type GateKline } from "@/lib/gate-data";
+import {
+  bybitKlines,
+  bybitTickerPrice,
+  type BybitKline,
+} from "@/lib/bybit-data";
 
 /**
- * Server-side proxy to Binance public market data (data-api.binance.vision).
+ * Server-side proxy to public market data with automatic source fallback.
  *
- * Mirrors the public endpoints used by the Binance DCA bot:
- *   GET /api/binance/ticker?symbol=BTCUSDT   -> /api/v3/ticker/price
- *   GET /api/binance/klines?symbol=BTCUSDT&interval=5m&limit=120  -> /api/v3/klines
+ * Sources, in auto order:
+ *   1. Binance global   data-api.binance.vision  (blocked on many cloud IPs)
+ *   2. Gate.io          api.gateio.ws            (US-cloud reachable, liquid)
+ *   3. Binance US       api.binance.us           (US-cloud reachable, sparse)
+ *   4. Bybit            api.bybit.com            (non-US only; 403 from US)
  *
- * The browser calls this proxy instead of Binance directly, avoiding CORS and
- * keeping the public-data fetch on the server. No API key is required.
+ * Binance's global hosts return HTTP 451/418 to many cloud IP ranges (Render
+ * included), and Bybit blocks US cloud IPs, so we try each in turn and stick
+ * with the first source that works for this process.
+ *
+ * Set MARKET_SOURCE=binance|gate|binanceus|bybit to force a source (default auto).
+ * The browser only talks to this proxy: no CORS, no keys required.
  */
 
 export const runtime = "nodejs";
 
-const REST_BASE = process.env.BINANCE_REST_BASE ?? "https://data-api.binance.vision";
-
 const SAFE_SYMBOL = /^[A-Z0-9]{5,12}$/;
 const SAFE_INTERVAL = /^(1|3|5|15|30)m$|^(1|2|4|6|8|12)h$|^1d$|^3d$|^1w$|^1M$/;
+
+type MarketSource = "binance" | "gate" | "binanceus" | "bybit";
+
+const AUTO_ORDER: MarketSource[] = ["binance", "gate", "binanceus", "bybit"];
+
+const SOURCE_LABEL: Record<MarketSource, string> = {
+  binance: "Binance",
+  gate: "Gate.io",
+  binanceus: "Binance US",
+  bybit: "Bybit",
+};
+
+/**
+ * Last source known to work in this server process. `null` means "use the
+ * auto order". Once a source works we prefer it so later polls don't pay the
+ * timeout/geo-block cost again.
+ */
+let activeSource: MarketSource | null = null;
+
+function isSource(value: string | undefined): value is MarketSource {
+  return value === "binance" || value === "gate" || value === "binanceus" || value === "bybit";
+}
+
+function sourceOrder(): MarketSource[] {
+  const forced = process.env.MARKET_SOURCE;
+  if (isSource(forced)) return [forced];
+  if (activeSource) {
+    return [activeSource, ...AUTO_ORDER.filter((s) => s !== activeSource)];
+  }
+  return AUTO_ORDER;
+}
 
 function symbolFromPair(pair: string): string | null {
   const sym = pair.replace("/", "").toUpperCase();
   return SAFE_SYMBOL.test(sym) ? sym : null;
+}
+
+interface TickerData {
+  symbol: string;
+  price: number;
+}
+interface KlineData {
+  symbol: string;
+  interval: string;
+  limit: number;
+  klines: BinanceKline[] | GateKline[] | BybitKline[];
+}
+
+async function tickerFrom(source: MarketSource, symbol: string): Promise<TickerData> {
+  if (source === "binance") {
+    const t = await binanceTickerPrice(symbol, BINANCE_REST_BASE);
+    return { symbol: t.symbol, price: t.price };
+  }
+  if (source === "binanceus") {
+    const t = await binanceTickerPrice(symbol, BINANCE_US_REST_BASE);
+    return { symbol: t.symbol, price: t.price };
+  }
+  if (source === "gate") {
+    const t = await gateTickerPrice(symbol);
+    return { symbol: t.symbol, price: t.price };
+  }
+  const t = await bybitTickerPrice(symbol);
+  return { symbol: t.symbol, price: t.price };
+}
+
+async function klinesFrom(
+  source: MarketSource,
+  symbol: string,
+  interval: string,
+  limit: number,
+): Promise<KlineData> {
+  if (source === "binance") {
+    return {
+      symbol,
+      interval,
+      limit,
+      klines: await binanceKlines(symbol, interval, limit, BINANCE_REST_BASE),
+    };
+  }
+  if (source === "binanceus") {
+    return {
+      symbol,
+      interval,
+      limit,
+      klines: await binanceKlines(symbol, interval, limit, BINANCE_US_REST_BASE),
+    };
+  }
+  if (source === "gate") {
+    return { symbol, interval, limit, klines: await gateKlines(symbol, interval, limit) };
+  }
+  return { symbol, interval, limit, klines: await bybitKlines(symbol, interval, limit) };
+}
+
+/**
+ * Run `fn` against each candidate source in order, returning the first success.
+ * Remembers the winning source so later requests skip a dead primary.
+ */
+async function withFallback<T>(
+  fn: (source: MarketSource) => Promise<T>,
+): Promise<{ source: MarketSource; value: T }> {
+  const errors: string[] = [];
+  for (const source of sourceOrder()) {
+    try {
+      const value = await fn(source);
+      activeSource = source;
+      return { source, value };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      errors.push(`${SOURCE_LABEL[source]}: ${msg}`);
+    }
+  }
+  throw new Error(errors.join("; ") || "Market data request failed");
 }
 
 export async function GET(req: NextRequest) {
@@ -37,24 +162,12 @@ export async function GET(req: NextRequest) {
 
   try {
     if (kind === "ticker") {
-      const url = new URL(`${REST_BASE}/api/v3/ticker/price`);
-      url.searchParams.set("symbol", symbol);
-      const res = await fetch(url.toString(), {
-        cache: "no-store",
-        redirect: "manual",
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!res.ok) {
-        return NextResponse.json(
-          { ok: false, error: `Binance ticker HTTP ${res.status}` },
-          { status: 502 },
-        );
-      }
-      const data = (await res.json()) as { symbol: string; price: string };
+      const { source, value } = await withFallback((s) => tickerFrom(s, symbol));
       return NextResponse.json({
         ok: true,
-        symbol: data.symbol,
-        price: Number(data.price),
+        source,
+        symbol: value.symbol,
+        price: value.price,
       });
     }
 
@@ -63,34 +176,15 @@ export async function GET(req: NextRequest) {
         ? (searchParams.get("interval") ?? "5m")
         : "5m";
       const limit = Math.max(1, Math.min(Number(searchParams.get("limit")) || 120, 1000));
-      const url = new URL(`${REST_BASE}/api/v3/klines`);
-      url.searchParams.set("symbol", symbol);
-      url.searchParams.set("interval", interval);
-      url.searchParams.set("limit", String(limit));
-      const res = await fetch(url.toString(), {
-        cache: "no-store",
-        redirect: "manual",
-        signal: AbortSignal.timeout(10000),
+      const { source, value } = await withFallback((s) => klinesFrom(s, symbol, interval, limit));
+      return NextResponse.json({
+        ok: true,
+        source,
+        symbol: value.symbol,
+        interval: value.interval,
+        limit: value.limit,
+        klines: value.klines,
       });
-      if (!res.ok) {
-        return NextResponse.json(
-          { ok: false, error: `Binance klines HTTP ${res.status}` },
-          { status: 502 },
-        );
-      }
-      const raw: any[] = await res.json();
-      const klines = raw.map((r) => ({
-        openTime: Number(r[0]),
-        open: Number(r[1]),
-        high: Number(r[2]),
-        low: Number(r[3]),
-        close: Number(r[4]),
-        volume: Number(r[5]),
-        closeTime: Number(r[6]),
-        quoteVolume: Number(r[7]),
-        trades: Number(r[8]),
-      }));
-      return NextResponse.json({ ok: true, symbol, interval, limit, klines });
     }
 
     return NextResponse.json(
@@ -98,7 +192,7 @@ export async function GET(req: NextRequest) {
       { status: 400 },
     );
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Binance request failed";
+    const msg = e instanceof Error ? e.message : "Market data request failed";
     return NextResponse.json({ ok: false, error: msg }, { status: 502 });
   }
 }

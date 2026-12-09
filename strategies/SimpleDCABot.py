@@ -14,6 +14,10 @@ A classic dollar-cost-averaging grid bot:
 After a take-profit the position closes and the next candle re-enters
 immediately, so the bot keeps cycling.
 
+The dry-run wallet is 1100 USDT on purpose: 1000 USDT is the maximum position
+(exposure) and the extra 100 USDT covers exchange fees so the last safety order
+can still fill.
+
 All knobs are class attributes — change them here, nothing else.
 """
 
@@ -31,7 +35,9 @@ class SimpleDCABot(IStrategy):
     # --- market / timing ---------------------------------------------------
     timeframe = "1m"
     can_short = False
-    process_only_new_candles = False
+    # Evaluate signals only once per finished candle (prevents same-candle
+    # re-entry churn after a 1% take-profit).
+    process_only_new_candles = True
     startup_candle_count = 5
 
     # --- exits -------------------------------------------------------------

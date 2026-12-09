@@ -3,7 +3,7 @@
     "stake_currency": "USDT",
     "stake_amount": 50,
     "dry_run": true,
-    "dry_run_wallet": 1000,
+    "dry_run_wallet": 1100,
     "db_url": "sqlite:////root/user_data/tradesv3.dryrun.sqlite",
     "unfilledtimeout": {
         "entry": 10,
@@ -12,27 +12,15 @@
     "tradable_balance_ratio": 1.0,
     "fiat_display_currency": "USD",
     "trading_mode": "spot",
+    "initial_state": "running",
     "timeframe": "1m",
     "exchange": {
-        "name": "hyperliquid",
+        "name": "gate",
         "pair_whitelist": [
-            "BTC/USDC:USDC",
-            "ETH/USDC:USDC"
+            "ARB/USDT"
         ],
-        "ccxt_config": {
-            "urls": {
-                "api": {
-                    "public": "https://api.hyperliquid.xyz"
-                }
-            }
-        },
-        "ccxt_async_config": {
-            "urls": {
-                "api": {
-                    "public": "https://api.hyperliquid.xyz"
-                }
-            }
-        }
+        "ccxt_config": {},
+        "ccxt_async_config": {}
     },
     "entry_pricing": {
         "price_side": "other",

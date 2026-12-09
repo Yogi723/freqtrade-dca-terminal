@@ -27,7 +27,11 @@ export interface BinanceKline {
   trades: number;
 }
 
-const REST_BASE = process.env.BINANCE_REST_BASE ?? "https://data-api.binance.vision";
+export const BINANCE_REST_BASE =
+  process.env.BINANCE_REST_BASE ?? "https://data-api.binance.vision";
+/** Binance US — reachable from US cloud hosts where the global API is geo-blocked. */
+export const BINANCE_US_REST_BASE =
+  process.env.BINANCE_US_REST_BASE ?? "https://api.binance.us";
 
 function toSymbol(pair: string): string {
   return pair.replace("/", "").toUpperCase();
@@ -54,8 +58,12 @@ function intervalToBinance(interval: string): string {
   return map[interval] ?? "5m";
 }
 
-async function fetchJson<T>(path: string, params: Record<string, string>): Promise<T> {
-  const url = new URL(`${REST_BASE}${path}`);
+async function fetchJson<T>(
+  path: string,
+  params: Record<string, string>,
+  base = BINANCE_REST_BASE,
+): Promise<T> {
+  const url = new URL(`${base}${path}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   const res = await fetch(url.toString(), {
     cache: "no-store",
@@ -67,10 +75,16 @@ async function fetchJson<T>(path: string, params: Record<string, string>): Promi
 }
 
 /** Latest price for a pair (e.g. "BTC/USDT"). */
-export async function binanceTickerPrice(pair: string): Promise<BinanceTicker> {
-  return fetchJson<BinanceTicker>("/api/v3/ticker/price", {
-    symbol: toSymbol(pair),
-  });
+export async function binanceTickerPrice(
+  pair: string,
+  base = BINANCE_REST_BASE,
+): Promise<BinanceTicker> {
+  const raw = await fetchJson<{ symbol: string; price: string }>(
+    "/api/v3/ticker/price",
+    { symbol: toSymbol(pair) },
+    base,
+  );
+  return { symbol: raw.symbol, price: Number(raw.price) };
 }
 
 /** Recent klines/candles for a pair. Returns up to `limit` candles, newest last. */
@@ -78,12 +92,17 @@ export async function binanceKlines(
   pair: string,
   interval: string,
   limit = 120,
+  base = BINANCE_REST_BASE,
 ): Promise<BinanceKline[]> {
-  const raw = await fetchJson<any[]>("/api/v3/klines", {
-    symbol: toSymbol(pair),
-    interval: intervalToBinance(interval),
-    limit: String(Math.max(1, Math.min(limit, 1000))),
-  });
+  const raw = await fetchJson<any[]>(
+    "/api/v3/klines",
+    {
+      symbol: toSymbol(pair),
+      interval: intervalToBinance(interval),
+      limit: String(Math.max(1, Math.min(limit, 1000))),
+    },
+    base,
+  );
   return raw.map((r) => ({
     openTime: Number(r[0]),
     open: Number(r[1]),

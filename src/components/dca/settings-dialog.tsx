@@ -73,7 +73,7 @@ function SettingsForm({
     password,
     refreshSec: Math.max(5, parseInt(refreshSec, 10) || 10),
     binanceEnabled,
-    binanceSymbol: binanceSymbol.trim() || "BTC/USDT",
+    binanceSymbol: binanceSymbol.trim() || "ARB/USDT",
     binanceInterval: binanceInterval.trim() || "5m",
     hyperliquidEnabled,
     hyperliquidSymbol: hyperliquidSymbol.trim() || "BTC/USDC",
@@ -115,8 +115,8 @@ function SettingsForm({
         <DialogTitle>Connect to freqtrade / market data</DialogTitle>
         <DialogDescription className="text-[#848e9c]">
           Connect to your freqtrade bot&apos;s REST API (same one FreqUI uses), or enable public
-          market data (Binance data-api.binance.vision or Hyperliquid api.hyperliquid.xyz) for live
-          price &amp; candles. Credentials are stored only in this browser.
+          market data (Binance with Gate.io/Binance.US fallback, or Hyperliquid) for live price
+          &amp; candles. Credentials are stored only in this browser.
         </DialogDescription>
       </DialogHeader>
 
@@ -191,7 +191,7 @@ function SettingsForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="binance-enabled" className="text-[#eaecef]">Binance public data</Label>
+          <Label htmlFor="binance-enabled" className="text-[#eaecef]">Public market data</Label>
           <div className="flex items-center gap-2">
             <input
               id="binance-enabled"
@@ -204,7 +204,8 @@ function SettingsForm({
               className="rounded bg-[#0b0e11] border-[#2b3139] text-fcd535 focus:ring-fcd535"
             />
             <span className="text-xs text-[#848e9c]">
-              Use Binance public API (data-api.binance.vision) for live price &amp; candles
+              Use Binance public data for live price &amp; candles, with automatic
+              Gate.io/Binance.US/Bybit fallback
             </span>
           </div>
           {binanceEnabled && (
@@ -214,7 +215,7 @@ function SettingsForm({
                   <Label htmlFor="binance-symbol" className="text-[#eaecef]">Symbol</Label>
                   <Input
                     id="binance-symbol"
-                    placeholder="BTC/USDT"
+                    placeholder="ARB/USDT"
                     value={binanceSymbol}
                     onChange={(e) => {
                       setBinanceSymbol(e.target.value);
@@ -244,8 +245,9 @@ function SettingsForm({
                 </div>
               </div>
               <p className="text-[11px] text-[#848e9c]">
-                Public market data only — no account, balance, or trade data. Endpoint:
-                data-api.binance.vision
+                Public market data only — no account, balance, or trade data. Binance global is
+                tried first; if it is geo-blocked (common on cloud hosts like Render), Gate.io is
+                used automatically, then Binance.US, then Bybit.
               </p>
             </div>
           )}

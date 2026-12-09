@@ -17,5 +17,11 @@ services:
         value: "freqtrade"
       - key: BINANCE_REST_BASE
         value: "https://data-api.binance.vision"
+      - key: BINANCE_US_REST_BASE
+        value: "https://api.binance.us"
+      # auto = Binance global -> Gate.io -> Binance.US -> Bybit.
+      # Force a source with binance | gate | binanceus | bybit.
+      - key: MARKET_SOURCE
+        value: "auto"
       - key: HYPERLIQUID_INFO_BASE
         value: "https://api.hyperliquid.xyz/info"

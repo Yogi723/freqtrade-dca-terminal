@@ -42,6 +42,7 @@ interface BinanceResult {
   ok: boolean;
   price?: number;
   candles?: { t: string; p: number }[];
+  source?: string;
   error?: string;
 }
 
@@ -62,6 +63,7 @@ async function fetchBinance(c: FtConn): Promise<BinanceResult> {
       ok: boolean;
       symbol?: string;
       price?: number;
+      source?: string;
       error?: string;
     };
     const klinesJson = (await klinesRes.json()) as {
@@ -77,6 +79,7 @@ async function fetchBinance(c: FtConn): Promise<BinanceResult> {
       ok: true,
       price: tickerJson.price,
       candles,
+      source: tickerJson.source,
     };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Binance request failed" };
@@ -139,6 +142,8 @@ export interface DashStatus {
   latency: number;
   lastUpdated: string | null;
   error: string | null;
+  /** Market-data source in use (e.g. "binance" or "bybit") when public data is enabled. */
+  source?: string | null;
 }
 
 const DEMO_STATUS: DashStatus = { state: "demo", latency: 0, lastUpdated: null, error: null };
@@ -172,7 +177,7 @@ export function useDashboardData() {
   const [status, setStatus] = useState<DashStatus>(DEMO_STATUS);
   const [refreshing, setRefreshing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [selectedPair, setSelectedPair] = useState<string>("BTC/USDT");
+  const [selectedPair, setSelectedPair] = useState<string>("ARB/USDT");
 
   const connRef = useRef(conn);
   const selRef = useRef(selectedPair);
@@ -186,7 +191,7 @@ export function useDashboardData() {
   /** Incremented whenever the connection changes so in-flight work is discarded. */
   const generationRef = useRef(0);
   const pendingRefreshRef = useRef(false);
-  const binanceCacheRef = useRef<{ price: number; candles: { t: string; p: number }[]; ts: number } | null>(null);
+  const binanceCacheRef = useRef<{ price: number; candles: { t: string; p: number }[]; ts: number; source?: string } | null>(null);
   const BINANCE_TTL_MS = 30_000;
   const hyperliquidCacheRef = useRef<{ price: number; candles: { t: string; p: number }[]; ts: number } | null>(null);
   const HYPERLIQUID_TTL_MS = 30_000;
@@ -266,9 +271,11 @@ export function useDashboardData() {
         const cached = binanceCacheRef.current;
         let price: number;
         let candles: { t: string; p: number }[];
+        let source: string | undefined;
         if (cached && now - cached.ts < BINANCE_TTL_MS) {
           price = cached.price;
           candles = cached.candles;
+          source = cached.source;
         } else {
           const r = await fetchBinance(c);
           if (generation !== generationRef.current) return;
@@ -283,7 +290,8 @@ export function useDashboardData() {
           }
           price = r.price ?? 0;
           candles = r.candles ?? [];
-          binanceCacheRef.current = { price, candles, ts: now };
+          source = r.source;
+          binanceCacheRef.current = { price, candles, ts: now, source };
         }
         if (generation !== generationRef.current) return;
         const mapped = mapBinance(c.binanceSymbol, price, candles);
@@ -293,6 +301,7 @@ export function useDashboardData() {
           latency: 0,
           lastUpdated: new Date().toLocaleTimeString("en-GB"),
           error: null,
+          source,
         });
       } catch (e) {
         if (generation === generationRef.current) {
@@ -349,6 +358,7 @@ export function useDashboardData() {
           latency: 0,
           lastUpdated: new Date().toLocaleTimeString("en-GB"),
           error: null,
+          source: "hyperliquid",
         });
       } catch (e) {
         if (generation === generationRef.current) {

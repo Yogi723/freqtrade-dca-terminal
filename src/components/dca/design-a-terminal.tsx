@@ -280,6 +280,11 @@ export default function DesignATerminal({ data, status, refreshing, selectedPair
           {status.state !== "demo" && (
             <span className="hidden font-mono text-[11px] text-[#848e9c] md:inline">{status.latency} MS</span>
           )}
+          {status.source && (
+            <span className="hidden rounded border border-[#2b3139] bg-[#181a20] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-[#848e9c] sm:inline">
+              {status.source}
+            </span>
+          )}
           {status.lastUpdated && (
             <span className="hidden font-mono text-[11px] text-[#848e9c] lg:inline">UPD {status.lastUpdated}</span>
           )}
